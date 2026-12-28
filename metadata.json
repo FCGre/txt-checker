@@ -1,0 +1,6 @@
+{
+  "name": "تحلیلگر موازی متن (WinUI 3 و Python)",
+  "description": "سیستم تحلیل موازی فایل‌های متنی با پایتون ۳.۱۵، concurrent.futures، Counter، dataclass و دکوراتور زمان‌سنج به همراه رابط کاربری WinUI 3.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
