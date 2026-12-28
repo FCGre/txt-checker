@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SAMPLE_FOLDER_NAME, SAMPLE_TEXT_FILES } from '../data/sampleFiles';
 import {
   AnalysisOptions,
+  AnalysisProgress,
   AnalysisReport,
   InputTextFile,
 } from '../types/analyzer';
@@ -15,10 +16,18 @@ import {
 import {
   analyzeFilesParallel,
   calculateOptimalWorkers,
+  computeGlobalTopWords,
   DEFAULT_ANALYSIS_OPTIONS,
   loadSavedAnalysisOptions,
   saveAnalysisOptions,
 } from '../utils/parallelAnalyzer';
+
+const IDLE_PROGRESS: AnalysisProgress = {
+  phase: 'analyzing',
+  done: 0,
+  total: 0,
+  etaMs: null,
+};
 
 export function useParallelAnalyzer() {
   const [sourceFiles, setSourceFiles] =
@@ -29,10 +38,7 @@ export function useParallelAnalyzer() {
     loadSavedAnalysisOptions(DEFAULT_ANALYSIS_OPTIONS)
   );
   const [isRunning, setIsRunning] = useState<boolean>(false);
-  const [progress, setProgress] = useState<{ done: number; total: number }>({
-    done: 0,
-    total: 0,
-  });
+  const [progress, setProgress] = useState<AnalysisProgress>(IDLE_PROGRESS);
   const [report, setReport] = useState<AnalysisReport | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -75,7 +81,12 @@ export function useParallelAnalyzer() {
 
       setErrorMessage(null);
       setIsRunning(true);
-      setProgress({ done: 0, total: filesToRun.length });
+      setProgress({
+        phase: 'analyzing',
+        done: 0,
+        total: filesToRun.length,
+        etaMs: null,
+      });
 
       try {
         const result = await analyzeFilesParallel(
@@ -83,9 +94,9 @@ export function useParallelAnalyzer() {
           targetFolder,
           workers,
           currentOptions,
-          (done, total) => {
+          (done, total, etaMs) => {
             if (!controller.signal.aborted) {
-              setProgress({ done, total });
+              setProgress({ phase: 'analyzing', done, total, etaMs });
             }
           },
           controller.signal
@@ -135,6 +146,14 @@ export function useParallelAnalyzer() {
       abortRef.current?.abort();
     };
   }, [executeAnalysis]);
+
+  const reportReadingProgress = useCallback(
+    (done: number, total: number, etaMs: number | null) => {
+      setIsRunning(true);
+      setProgress({ phase: 'reading', done, total, etaMs });
+    },
+    []
+  );
 
   const selectFiles = useCallback(
     (files: InputTextFile[], folderLabel: string, isSample: boolean) => {
@@ -204,7 +223,7 @@ export function useParallelAnalyzer() {
     setIsSampleData(false);
     setReport(null);
     setErrorMessage(null);
-    setProgress({ done: 0, total: 0 });
+    setProgress(IDLE_PROGRESS);
   }, []);
 
   const restoreHistory = useCallback((entry: HistoryEntry) => {
@@ -213,8 +232,22 @@ export function useParallelAnalyzer() {
     setSourceFiles([]);
     setFolderName(entry.folderPath);
     setIsSampleData(false);
-    setOptions(entry.report.options);
-    setReport(entry.report);
+    // Backfill newly introduced fields for older IndexedDB entries
+    const mergedOptions: AnalysisOptions = {
+      ...DEFAULT_ANALYSIS_OPTIONS,
+      ...entry.report.options,
+      customStopWords: entry.report.options.customStopWords ?? [],
+    };
+    const mergedReport: AnalysisReport = {
+      ...entry.report,
+      options: mergedOptions,
+      top_words_global:
+        entry.report.top_words_global && entry.report.top_words_global.length > 0
+          ? entry.report.top_words_global
+          : computeGlobalTopWords(entry.report.files, 30),
+    };
+    setOptions(mergedOptions);
+    setReport(mergedReport);
     setErrorMessage(null);
   }, []);
 
@@ -239,6 +272,7 @@ export function useParallelAnalyzer() {
     report,
     history,
     errorMessage,
+    reportReadingProgress,
     selectFiles,
     loadSamples,
     updateOptions,

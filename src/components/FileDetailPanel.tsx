@@ -1,11 +1,24 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { Maximize2, Search, X } from 'lucide-react';
+import {
+  Download,
+  FileSpreadsheet,
+  Maximize2,
+  Mic,
+  Search,
+  X,
+} from 'lucide-react';
 import { FileResult } from '../types/analyzer';
+import { triggerTextDownload } from '../utils/fileIo';
+import {
+  serializeSingleFileCsv,
+  serializeSingleFileJson,
+} from '../utils/reportSerializers';
 
 type DetailTab = 'counter' | 'preview' | 'dataclass';
 
 interface FileDetailPanelProps {
   file: FileResult;
+  onNotify?: (tone: 'success' | 'info' | 'error', text: string) => void;
 }
 
 function escapeRegExp(text: string): string {
@@ -43,7 +56,10 @@ function renderHighlightedText(
   return { nodes, matchCount };
 }
 
-export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({ file }) => {
+export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
+  file,
+  onNotify,
+}) => {
   const [detailTab, setDetailTab] = useState<DetailTab>('counter');
   const [previewMode, setPreviewMode] = useState<'readable' | 'raw'>('readable');
   const [previewSearch, setPreviewSearch] = useState('');
@@ -67,6 +83,26 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({ file }) => {
     () => renderHighlightedText(previewText, deferredPreviewSearch),
     [previewText, deferredPreviewSearch]
   );
+
+  const safeBaseName = file.file_name.replace(/\.[^.]+$/, '');
+
+  const handleExportSingleJson = () => {
+    triggerTextDownload(
+      serializeSingleFileJson(file),
+      `${safeBaseName}.report.json`,
+      'application/json;charset=utf-8'
+    );
+    onNotify?.('success', `گزارش JSON فایل «${file.file_name}» دانلود شد.`);
+  };
+
+  const handleExportSingleCsv = () => {
+    triggerTextDownload(
+      serializeSingleFileCsv(file),
+      `${safeBaseName}.words.csv`,
+      'text/csv;charset=utf-8'
+    );
+    onNotify?.('success', `فایل CSV کلمات «${file.file_name}» دانلود شد.`);
+  };
 
   const renderPreviewBody = (heightClass: string) => (
     <div className="space-y-3">
@@ -153,14 +189,14 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({ file }) => {
     <>
       <div className="winui-card rounded-lg p-4 xl:sticky xl:top-16 xl:col-span-4">
         <div className="space-y-4">
-          <div>
+          <div className="space-y-2">
             <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
               جزئیات فایل انتخاب‌شده (<bdi dir="ltr" className="font-mono">FileResult</bdi>)
             </div>
-            <h2 className="mt-1 text-right font-mono text-sm font-semibold text-[#1A1A1A] dark:text-[#F5F5F5]">
+            <h2 className="text-right font-mono text-sm font-semibold text-[#1A1A1A] dark:text-[#F5F5F5]">
               <bdi dir="ltr">{file.file_name}</bdi>
             </h2>
-            <div className="mt-1 text-xs text-[#565A62] dark:text-[#B4BAC4]">
+            <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
               <bdi dir="ltr" className="font-mono uppercase">
                 {file.file_type}
               </bdi>
@@ -171,7 +207,55 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({ file }) => {
               <span aria-hidden="true"> · </span>
               نخ <span className="font-mono tabular-nums">{file.worker_id}</span>
             </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <button
+                type="button"
+                onClick={handleExportSingleJson}
+                className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium"
+              >
+                <Download className="h-3 w-3" aria-hidden="true" />
+                <span>JSON فایل</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportSingleCsv}
+                className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium"
+              >
+                <FileSpreadsheet className="h-3 w-3" aria-hidden="true" />
+                <span>CSV کلمات</span>
+              </button>
+            </div>
           </div>
+
+          {file.trs_speakers && file.trs_speakers.length > 0 && (
+            <div className="space-y-1.5 rounded-md border border-[#9D5D00]/20 bg-[#FDF5E7]/70 p-2.5 text-xs dark:border-[#F7B955]/25 dark:bg-[#3A2F1C]/45">
+              <div className="flex items-center justify-between gap-2 font-medium text-[#874F00] dark:text-[#F9CB78]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+                  گوینده‌های فایل TRS
+                </span>
+                {typeof file.trs_duration_sec === 'number' && file.trs_duration_sec > 0 && (
+                  <bdi dir="ltr" className="font-mono text-[11px] tabular-nums">
+                    {file.trs_duration_sec.toFixed(1)}s
+                  </bdi>
+                )}
+              </div>
+              <div className="space-y-1">
+                {file.trs_speakers.map((sp) => (
+                  <div
+                    key={sp.name}
+                    className="flex items-center justify-between gap-2 text-[11px] text-[#5C4520] dark:text-[#E5D3B3]"
+                  >
+                    <bdi className="truncate font-medium">{sp.name}</bdi>
+                    <span className="shrink-0 whitespace-nowrap font-mono tabular-nums">
+                      {sp.turns} نوبت · <bdi dir="ltr">{sp.duration_sec.toFixed(1)}s</bdi>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div
             role="tablist"
@@ -265,6 +349,12 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({ file }) => {
                     word_count: file.word_count,
                     most_common_word: file.most_common_word,
                     most_common_count: file.most_common_count,
+                    ...(file.trs_speakers && file.trs_speakers.length > 0
+                      ? {
+                          trs_duration_sec: file.trs_duration_sec ?? 0,
+                          trs_speakers: file.trs_speakers,
+                        }
+                      : {}),
                   },
                   null,
                   2

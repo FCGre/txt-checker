@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowUpDown, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
 import { FileResult, SupportedFileType } from '../../types/analyzer';
 import { SelectOption, WinUISelect } from '../WinUISelect';
 
 export type SortKey = 'words' | 'lines' | 'name' | 'time';
+export type SortDir = 'asc' | 'desc';
 
 const SORT_OPTIONS: SelectOption<SortKey>[] = [
   { value: 'words', label: 'بیشترین کلمه' },
@@ -33,13 +34,16 @@ interface ResultsDataGridProps {
   filteredFiles: FileResult[];
   searchQuery: string;
   sortBy: SortKey;
+  sortDir: SortDir;
   formatFilter: SupportedFileType | null;
+  wordFilter: string | null;
   selectedRelativePath: string | null;
   onSearchChange: (q: string) => void;
   onSortChange: (sort: SortKey) => void;
+  onToggleHeaderSort: (sort: SortKey) => void;
   onClearFormatFilter: () => void;
+  onClearWordFilter: () => void;
   onSelectFile: (relativePath: string) => void;
-  onOpenJsonTab: () => void;
 }
 
 export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
@@ -47,13 +51,16 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
   filteredFiles,
   searchQuery,
   sortBy,
+  sortDir,
   formatFilter,
+  wordFilter,
   selectedRelativePath,
   onSearchChange,
   onSortChange,
+  onToggleHeaderSort,
   onClearFormatFilter,
+  onClearWordFilter,
   onSelectFile,
-  onOpenJsonTab,
 }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -103,6 +110,28 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
         (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
       }
     }
+  };
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortBy !== key) {
+      return (
+        <ArrowUpDown
+          className="h-3 w-3 opacity-45"
+          aria-hidden="true"
+        />
+      );
+    }
+    return sortDir === 'asc' ? (
+      <ArrowUp
+        className="h-3 w-3 text-[#0067C0] dark:text-[#4CC2FF]"
+        aria-hidden="true"
+      />
+    ) : (
+      <ArrowDown
+        className="h-3 w-3 text-[#0067C0] dark:text-[#4CC2FF]"
+        aria-hidden="true"
+      />
+    );
   };
 
   const renderRow = (file: FileResult, idx: number) => {
@@ -218,6 +247,18 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
               <X className="h-3 w-3" aria-hidden="true" />
             </button>
           )}
+
+          {wordFilter && (
+            <button
+              type="button"
+              onClick={onClearWordFilter}
+              className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-[#0067C0] dark:text-[#4CC2FF]"
+            >
+              <span>کلمه:</span>
+              <bdi>{wordFilter}</bdi>
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 text-xs text-[#565A62] dark:text-[#B4BAC4]">
@@ -242,13 +283,49 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
         <table className="w-full border-collapse text-right text-sm">
           <thead className="sticky top-0 z-10 bg-[#F4F6F9]/95 backdrop-blur-md dark:bg-[#2A2D35]/95">
             <tr className="border-b border-black/[0.06] text-xs font-medium text-[#565A62] dark:border-white/[0.07] dark:text-[#B4BAC4]">
-              <th className="px-4 py-2.5 text-right">نام فایل</th>
-              <th className="px-3 py-2.5 text-center tabular-nums">خطوط</th>
-              <th className="px-3 py-2.5 text-center tabular-nums">کلمات</th>
+              <th className="px-4 py-2.5 text-right">
+                <button
+                  type="button"
+                  onClick={() => onToggleHeaderSort('name')}
+                  className="inline-flex cursor-pointer items-center gap-1 transition-colors hover:text-[#1A1A1A] dark:hover:text-[#FFFFFF]"
+                >
+                  <span>نام فایل</span>
+                  {renderSortIcon('name')}
+                </button>
+              </th>
+              <th className="px-3 py-2.5 text-center tabular-nums">
+                <button
+                  type="button"
+                  onClick={() => onToggleHeaderSort('lines')}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 transition-colors hover:text-[#1A1A1A] dark:hover:text-[#FFFFFF]"
+                >
+                  <span>خطوط</span>
+                  {renderSortIcon('lines')}
+                </button>
+              </th>
+              <th className="px-3 py-2.5 text-center tabular-nums">
+                <button
+                  type="button"
+                  onClick={() => onToggleHeaderSort('words')}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 transition-colors hover:text-[#1A1A1A] dark:hover:text-[#FFFFFF]"
+                >
+                  <span>کلمات</span>
+                  {renderSortIcon('words')}
+                </button>
+              </th>
               <th className="px-4 py-2.5 text-right">
                 پرتکرارترین کلمه (<bdi dir="ltr" className="font-mono">Counter</bdi>)
               </th>
-              <th className="px-3 py-2.5 text-center tabular-nums">زمان</th>
+              <th className="px-3 py-2.5 text-center tabular-nums">
+                <button
+                  type="button"
+                  onClick={() => onToggleHeaderSort('time')}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 transition-colors hover:text-[#1A1A1A] dark:hover:text-[#FFFFFF]"
+                >
+                  <span>زمان</span>
+                  {renderSortIcon('time')}
+                </button>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
@@ -299,14 +376,6 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
             </span>
           )}
         </span>
-
-        <button
-          type="button"
-          onClick={onOpenJsonTab}
-          className="cursor-pointer font-medium text-[#0067C0] hover:underline dark:text-[#4CC2FF]"
-        >
-          مشاهده خروجی کامل JSON
-        </button>
       </div>
     </div>
   );

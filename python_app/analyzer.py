@@ -2,8 +2,9 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import wraps
+import html
 from pathlib import Path
 import csv
 import json
@@ -30,6 +31,19 @@ def measure_time(func: Callable[..., T]) -> Callable[..., tuple[T, float]]:
 
 # ۲) مدل داده برای نتیجه هر فایل با dataclass
 @dataclass
+class TrsSpeakerStat:
+    name: str
+    turns: int
+    duration_sec: float
+
+
+@dataclass
+class WordCount:
+    word: str
+    count: int
+
+
+@dataclass
 class FileResult:
     file_name: str
     relative_path: str
@@ -38,6 +52,9 @@ class FileResult:
     word_count: int
     most_common_word: str
     most_common_count: int
+    top_words: list[WordCount] = field(default_factory=list)
+    trs_speakers: list[TrsSpeakerStat] = field(default_factory=list)
+    trs_duration_sec: float = 0.0
 
 
 # ۳) مدل داده برای گزارش نهایی کل پوشه
@@ -50,9 +67,27 @@ class AnalysisReport:
     max_workers: int
     execution_time_ms: float
     files: list[FileResult]
+    top_words_global: list[WordCount] = field(default_factory=list)
 
 
 SUPPORTED_EXTENSIONS = {".txt", ".json", ".trs"}
+
+_PERSIAN_DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+_ARABIC_CHAR_MAP = str.maketrans({
+    "\u064A": "ی",
+    "\u0649": "ی",
+    "\u06CC": "ی",
+    "\u0643": "ک",
+    "\u06AA": "ک",
+    "\u06A9": "ک",
+    "\u0629": "ه",
+    "\u0640": "",
+})
+
+
+def normalize_persian_text(text: str) -> str:
+    """یکسان‌سازی حروف عربی/فارسی، حذف کشیده و تبدیل اعداد با حفظ نیم‌فاصله"""
+    return text.translate(_ARABIC_CHAR_MAP).translate(_PERSIAN_DIGIT_MAP)
 
 
 # ۴) پیدا کردن تمام فایل‌های پشتیبانی‌شده (.txt، .json، .trs)
@@ -69,28 +104,90 @@ def find_supported_files(folder_path: str) -> list[Path]:
     )
 
 
-def _collect_json_strings(data: object, output: list[str]) -> None:
+def _collect_json_strings(
+    data: object, output: list[str], include_keys: bool = False
+) -> None:
     if isinstance(data, str):
         output.append(data)
     elif isinstance(data, list):
         for item in data:
-            _collect_json_strings(item, output)
+            _collect_json_strings(item, output, include_keys)
     elif isinstance(data, dict):
-        for val in data.values():
-            _collect_json_strings(val, output)
+        for key, val in data.items():
+            if include_keys:
+                output.append(str(key))
+            _collect_json_strings(val, output, include_keys)
 
 
-def _extract_readable_text(raw_text: str, ext: str) -> str:
+def _extract_trs_stats(raw_text: str) -> tuple[list[TrsSpeakerStat], float]:
+    speaker_names: dict[str, str] = {}
+    for tag in re.findall(r"<Speaker\b[^>]*>", raw_text, flags=re.IGNORECASE):
+        spk_id = re.search(r'\bid\s*=\s*["\']([^"\']+)["\']', tag, flags=re.IGNORECASE)
+        spk_name = re.search(
+            r'\bname\s*=\s*["\']([^"\']+)["\']', tag, flags=re.IGNORECASE
+        )
+        if spk_id:
+            speaker_names[spk_id.group(1)] = (
+                html.unescape(spk_name.group(1)) if spk_name else spk_id.group(1)
+            )
+
+    stats: dict[str, list[float | int]] = {}
+    total_duration = 0.0
+    for tag in re.findall(r"<Turn\b[^>]*>", raw_text, flags=re.IGNORECASE):
+        spk_raw = re.search(
+            r'\bspeaker\s*=\s*["\']([^"\']+)["\']', tag, flags=re.IGNORECASE
+        )
+        start_raw = re.search(
+            r'\bstartTime\s*=\s*["\']([0-9.]+)["\']', tag, flags=re.IGNORECASE
+        )
+        end_raw = re.search(
+            r'\bendTime\s*=\s*["\']([0-9.]+)["\']', tag, flags=re.IGNORECASE
+        )
+        start = float(start_raw.group(1)) if start_raw else 0.0
+        end = float(end_raw.group(1)) if end_raw else 0.0
+        duration = end - start if end > start else 0.0
+        total_duration += duration
+
+        speaker_ids = (
+            [s for s in spk_raw.group(1).split() if s] if spk_raw else ["unknown"]
+        )
+        share = duration / len(speaker_ids)
+        for spk_id in speaker_ids:
+            display = speaker_names.get(
+                spk_id, "نامشخص" if spk_id == "unknown" else spk_id
+            )
+            entry = stats.setdefault(display, [0, 0.0])
+            entry[0] = int(entry[0]) + 1
+            entry[1] = float(entry[1]) + share
+
+    result = [
+        TrsSpeakerStat(name=name, turns=int(vals[0]), duration_sec=round(float(vals[1]), 1))
+        for name, vals in stats.items()
+    ]
+    result.sort(key=lambda item: (-item.duration_sec, -item.turns))
+    return result, round(total_duration, 1)
+
+
+def _extract_readable_text(
+    raw_text: str, ext: str, json_include_keys: bool = False
+) -> str:
     if ext == ".json":
         try:
             strings: list[str] = []
-            _collect_json_strings(json.loads(raw_text), strings)
+            _collect_json_strings(json.loads(raw_text), strings, json_include_keys)
             return "\n".join(strings) if strings else raw_text
         except json.JSONDecodeError:
             return raw_text
     if ext == ".trs":
-        # حذف تگ‌های XML مثل <Turn> و <Sync time="..."/>
-        return re.sub(r"<[^>]+>", " ", raw_text)
+        cleaned = re.sub(r"<\?[\s\S]*?\?>", "", raw_text)
+        cleaned = re.sub(r"<!DOCTYPE[\s\S]*?>", "", cleaned, flags=re.IGNORECASE)
+        cleaned = re.sub(r"<!--[\s\S]*?-->", "", cleaned)
+        cleaned = re.sub(r"<[^>]+>", "\n", cleaned)
+        return "\n".join(
+            line.strip()
+            for line in html.unescape(cleaned).splitlines()
+            if line.strip()
+        )
     return raw_text
 
 
@@ -109,26 +206,47 @@ def analyze_file(
     ignore_stop_words: bool = True,
     min_word_length: int = 2,
     case_sensitive: bool = False,
+    normalize_persian: bool = True,
+    json_include_keys: bool = False,
+    custom_stop_words: list[str] | None = None,
 ) -> FileResult:
     raw_text = file_path.read_text(encoding="utf-8", errors="ignore")
     ext = file_path.suffix.lower()
-    readable_text = _extract_readable_text(raw_text, ext)
+    readable_base = _extract_readable_text(raw_text, ext, json_include_keys)
+    readable_text = (
+        normalize_persian_text(readable_base) if normalize_persian else readable_base
+    )
     text_for_tokens = readable_text if case_sensitive else readable_text.lower()
 
+    custom_set = {
+        (normalize_persian_text(w.strip()) if normalize_persian else w.strip()).lower()
+        for w in (custom_stop_words or [])
+        if w.strip()
+    }
+
     lines = raw_text.splitlines()
-    raw_words = re.findall(r"[\w\u0600-\u06FF]+", text_for_tokens)
-    words = [
-        w
-        for w in raw_words
-        if len(w) >= min_word_length
-        and not (ignore_stop_words and w.lower() in STOP_WORDS)
-    ]
+    raw_words = re.findall(r"[\w\u0600-\u06FF][\w\u0600-\u06FF\u200c]*", text_for_tokens)
+    words = []
+    for raw_token in raw_words:
+        token = raw_token.rstrip("\u200c")
+        if len(token) < min_word_length:
+            continue
+        lower_token = token.lower()
+        if lower_token in custom_set:
+            continue
+        if ignore_stop_words and lower_token in STOP_WORDS:
+            continue
+        words.append(token)
 
     counter = Counter(words)
     if counter:
         top_word, top_count = counter.most_common(1)[0]
     else:
         top_word, top_count = "-", 0
+
+    trs_speakers, trs_duration = (
+        _extract_trs_stats(raw_text) if ext == ".trs" else ([], 0.0)
+    )
 
     rel_path = (
         str(file_path.relative_to(base_folder))
@@ -144,6 +262,9 @@ def analyze_file(
         word_count=len(words),
         most_common_word=top_word,
         most_common_count=top_count,
+        top_words=[WordCount(word=w, count=c) for w, c in counter.most_common(50)],
+        trs_speakers=trs_speakers,
+        trs_duration_sec=trs_duration,
     )
 
 
@@ -156,6 +277,9 @@ def _run_parallel(
     ignore_stop_words: bool,
     min_word_length: int,
     case_sensitive: bool,
+    normalize_persian: bool,
+    json_include_keys: bool,
+    custom_stop_words: list[str] | None,
 ) -> list[FileResult]:
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = [
@@ -166,6 +290,9 @@ def _run_parallel(
                 ignore_stop_words,
                 min_word_length,
                 case_sensitive,
+                normalize_persian,
+                json_include_keys,
+                custom_stop_words,
             )
             for path in files
         ]
@@ -193,6 +320,9 @@ def analyze_folder(
     ignore_stop_words: bool = True,
     min_word_length: int = 2,
     case_sensitive: bool = False,
+    normalize_persian: bool = True,
+    json_include_keys: bool = False,
+    custom_stop_words: list[str] | None = None,
 ) -> AnalysisReport:
     base_folder = Path(folder_path)
     target_files = find_supported_files(folder_path)
@@ -209,7 +339,15 @@ def analyze_folder(
         ignore_stop_words,
         min_word_length,
         case_sensitive,
+        normalize_persian,
+        json_include_keys,
+        custom_stop_words,
     )
+
+    global_counter: Counter[str] = Counter()
+    for item in results:
+        for wc in item.top_words:
+            global_counter[wc.word] += wc.count
 
     return AnalysisReport(
         folder_path=str(base_folder.resolve()),
@@ -219,6 +357,9 @@ def analyze_folder(
         max_workers=selected_workers,
         execution_time_ms=elapsed_ms,
         files=results,
+        top_words_global=[
+            WordCount(word=w, count=c) for w, c in global_counter.most_common(30)
+        ],
     )
 
 

@@ -3,12 +3,28 @@ export interface WordCount {
   count: number;
 }
 
+export interface TrsSpeakerStat {
+  name: string;
+  turns: number;
+  duration_sec: number;
+}
+
 export type SupportedFileType = 'txt' | 'json' | 'trs';
 
 export interface AnalysisOptions {
   ignoreStopWords: boolean;
   minWordLength: number;
   caseSensitive: boolean;
+  normalizePersian: boolean;
+  jsonIncludeKeys: boolean;
+  customStopWords: string[];
+}
+
+export interface AnalysisProgress {
+  phase: 'reading' | 'analyzing';
+  done: number;
+  total: number;
+  etaMs: number | null;
 }
 
 /** Mirrors Python @dataclass FileResult */
@@ -25,6 +41,8 @@ export interface FileResult {
   worker_id: number;
   raw_preview: string;
   readable_preview: string;
+  trs_speakers?: TrsSpeakerStat[];
+  trs_duration_sec?: number;
 }
 
 /** Mirrors Python @dataclass AnalysisReport */
@@ -37,6 +55,7 @@ export interface AnalysisReport {
   execution_time_ms: number;
   generated_at: string;
   options: AnalysisOptions;
+  top_words_global: WordCount[];
   files: FileResult[];
 }
 
@@ -53,34 +72,3 @@ export interface InputTextFile {
   relativePath: string;
   content: string;
 }
-
-export type CodeLanguage =
-  | 'python'
-  | 'xml'
-  | 'text'
-  | 'markdown'
-  | 'batch'
-  | 'powershell';
-
-export interface ProjectCodeFile {
-  id: string;
-  fileName: string;
-  title: string;
-  language: CodeLanguage;
-  summary: string;
-  keyPoints: string[];
-  code: string;
-}
-
-export interface GuideStep {
-  number: string;
-  title: string;
-  requirement: string;
-  concept: string;
-  explanation: string;
-  snippet: string;
-  snippetLang: CodeLanguage;
-  tip: string;
-}
-
-export type ActiveTab = 'analyzer' | 'code' | 'build' | 'guide' | 'json';

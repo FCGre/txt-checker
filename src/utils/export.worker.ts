@@ -1,12 +1,15 @@
 import { AnalysisReport } from '../types/analyzer';
 import {
+  ExportFormat,
+  serializeGlobalWordsCsv,
   serializeReportForPythonJson,
   serializeReportToCsv,
+  serializeReportToMarkdown,
 } from './reportSerializers';
 
 interface ExportWorkerRequest {
   report: AnalysisReport;
-  format: 'json' | 'csv';
+  format: ExportFormat;
   pretty: boolean;
 }
 
@@ -16,6 +19,16 @@ self.onmessage = (event: MessageEvent<ExportWorkerRequest>) => {
     self.postMessage({
       content: serializeReportForPythonJson(report, pretty),
       mime: 'application/json;charset=utf-8',
+    });
+  } else if (format === 'words-csv') {
+    self.postMessage({
+      content: serializeGlobalWordsCsv(report),
+      mime: 'text/csv;charset=utf-8',
+    });
+  } else if (format === 'markdown') {
+    self.postMessage({
+      content: serializeReportToMarkdown(report),
+      mime: 'text/markdown;charset=utf-8',
     });
   } else {
     self.postMessage({

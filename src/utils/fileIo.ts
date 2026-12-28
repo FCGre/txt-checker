@@ -3,10 +3,12 @@ import { InputTextFile } from '../types/analyzer';
 /** Reads browser File objects using bounded concurrency to avoid RAM spikes on large folders */
 export async function readFilesWithQueue(
   files: File[],
-  concurrency = 6
+  concurrency = 6,
+  onProgress?: (done: number, total: number) => void
 ): Promise<InputTextFile[]> {
   const results: InputTextFile[] = Array.from({ length: files.length });
   let nextIndex = 0;
+  let completed = 0;
 
   const workerCount = Math.max(1, Math.min(concurrency, files.length));
   const runners = Array.from({ length: workerCount }, async () => {
@@ -22,6 +24,8 @@ export async function readFilesWithQueue(
         relativePath,
         content,
       };
+      completed++;
+      onProgress?.(completed, files.length);
     }
   });
 

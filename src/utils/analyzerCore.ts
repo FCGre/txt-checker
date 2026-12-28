@@ -3,6 +3,8 @@ import {
   FileResult,
   InputTextFile,
   SupportedFileType,
+  TrsSpeakerStat,
+  WordCount,
 } from '../types/analyzer';
 
 export const SUPPORTED_EXTENSIONS: ReadonlyArray<`.${SupportedFileType}`> = [
@@ -15,6 +17,9 @@ export const DEFAULT_ANALYSIS_OPTIONS: AnalysisOptions = {
   ignoreStopWords: true,
   minWordLength: 2,
   caseSensitive: false,
+  normalizePersian: true,
+  jsonIncludeKeys: false,
+  customStopWords: [],
 };
 
 /** Common Persian and English stop words filtered when ignoreStopWords is enabled */
@@ -139,6 +144,119 @@ export const STOP_WORDS: string[] = [
 
 const STOP_WORDS_SET = new Set(STOP_WORDS.map((word) => word.toLowerCase()));
 const MAX_PREVIEW_CHARS = 8000;
+const MAX_FILE_TOP_WORDS = 50;
+
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+
+/** Normalizes Arabic character variants, tatweel, and Persian/Arabic digits while preserving ZWNJ */
+export function normalizePersianText(input: string): string {
+  return input
+    .replace(/[\u064A\u0649\u06CC]/g, 'ی')
+    .replace(/[\u0643\u06AA\u06A9]/g, 'ک')
+    .replace(/\u0629/g, 'ه')
+    .replace(/\u0640/g, '')
+    .replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS.indexOf(d)));
+}
+
+const NAMED_XML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+
+/** Decodes standard named and numeric XML/HTML entities */
+export function decodeXmlEntities(text: string): string {
+  return text.replace(
+    /&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g,
+    (match, entity: string) => {
+      if (entity.startsWith('#x') || entity.startsWith('#X')) {
+        const code = Number.parseInt(entity.slice(2), 16);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      if (entity.startsWith('#')) {
+        const code = Number.parseInt(entity.slice(1), 10);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      return NAMED_XML_ENTITIES[entity.toLowerCase()] ?? match;
+    }
+  );
+}
+
+export function extractTrsStats(rawText: string): {
+  speakers: TrsSpeakerStat[];
+  totalDurationSec: number;
+} {
+  const speakerNames = new Map<string, string>();
+  const speakerTagRegex = /<Speaker\b[^>]*>/gi;
+  let speakerMatch: RegExpExecArray | null;
+  while ((speakerMatch = speakerTagRegex.exec(rawText)) !== null) {
+    const tag = speakerMatch[0];
+    const id = /\bid\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    const name = /\bname\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (id) {
+      speakerNames.set(id, name ? decodeXmlEntities(name) : id);
+    }
+  }
+
+  const statsMap = new Map<string, { turns: number; durationSec: number }>();
+  let totalDurationSec = 0;
+
+  const turnTagRegex = /<Turn\b[^>]*>/gi;
+  let turnMatch: RegExpExecArray | null;
+  while ((turnMatch = turnTagRegex.exec(rawText)) !== null) {
+    const tag = turnMatch[0];
+    const speakerRaw = /\bspeaker\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    const startRaw = /\bstartTime\s*=\s*["']([0-9.]+)["']/i.exec(tag)?.[1];
+    const endRaw = /\bendTime\s*=\s*["']([0-9.]+)["']/i.exec(tag)?.[1];
+
+    const start = startRaw ? Number.parseFloat(startRaw) : 0;
+    const end = endRaw ? Number.parseFloat(endRaw) : 0;
+    const duration =
+      Number.isFinite(start) && Number.isFinite(end) && end > start
+        ? end - start
+        : 0;
+    totalDurationSec += duration;
+
+    const speakerIds = speakerRaw
+      ? speakerRaw
+          .split(/\s+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : ['unknown'];
+    const share = duration / speakerIds.length;
+
+    for (const id of speakerIds) {
+      const displayName =
+        speakerNames.get(id) ?? (id === 'unknown' ? 'نامشخص' : id);
+      const prev = statsMap.get(displayName) ?? { turns: 0, durationSec: 0 };
+      prev.turns += 1;
+      prev.durationSec += share;
+      statsMap.set(displayName, prev);
+    }
+  }
+
+  const speakers = Array.from(statsMap.entries())
+    .map(([name, info]) => ({
+      name,
+      turns: info.turns,
+      duration_sec: Number(info.durationSec.toFixed(1)),
+    }))
+    .sort((a, b) => b.duration_sec - a.duration_sec || b.turns - a.turns);
+
+  return {
+    speakers,
+    totalDurationSec: Number(totalDurationSec.toFixed(1)),
+  };
+}
 
 export function isSupportedFileName(name: string): boolean {
   const lower = name.toLowerCase();
@@ -152,29 +270,35 @@ export function getFileType(name: string): SupportedFileType {
   return 'txt';
 }
 
-function collectJsonStrings(value: unknown, out: string[]): void {
+function collectJsonStrings(
+  value: unknown,
+  out: string[],
+  includeKeys: boolean
+): void {
   if (typeof value === 'string') {
     out.push(value);
   } else if (Array.isArray(value)) {
     for (const item of value) {
-      collectJsonStrings(item, out);
+      collectJsonStrings(item, out, includeKeys);
     }
   } else if (value && typeof value === 'object') {
-    for (const val of Object.values(value as Record<string, unknown>)) {
-      collectJsonStrings(val, out);
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if (includeKeys) out.push(key);
+      collectJsonStrings(val, out, includeKeys);
     }
   }
 }
 
 export function extractReadableText(
   rawText: string,
-  fileType: SupportedFileType
+  fileType: SupportedFileType,
+  jsonIncludeKeys = false
 ): string {
   if (fileType === 'json') {
     try {
       const parsed: unknown = JSON.parse(rawText);
       const collected: string[] = [];
-      collectJsonStrings(parsed, collected);
+      collectJsonStrings(parsed, collected, jsonIncludeKeys);
       if (collected.length > 0) {
         return collected.join('\n');
       }
@@ -185,11 +309,13 @@ export function extractReadableText(
   }
 
   if (fileType === 'trs') {
-    return rawText
+    const stripped = rawText
       .replace(/<\?[\s\S]*?\?>/g, '')
       .replace(/<!DOCTYPE[\s\S]*?>/gi, '')
       .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/<[^>]+>/g, '\n')
+      .replace(/<[^>]+>/g, '\n');
+
+    return decodeXmlEntities(stripped)
       .split('\n')
       .map((line) => line.trim())
       .filter((line) => line.length > 0)
@@ -197,6 +323,23 @@ export function extractReadableText(
   }
 
   return rawText;
+}
+
+/** Aggregates global top words across all analyzed files */
+export function computeGlobalTopWords(
+  files: FileResult[],
+  limit = 20
+): WordCount[] {
+  const totals = new Map<string, number>();
+  for (const file of files) {
+    for (const entry of file.top_words) {
+      totals.set(entry.word, (totals.get(entry.word) ?? 0) + entry.count);
+    }
+  }
+  return Array.from(totals.entries())
+    .map(([word, count]) => ({ word, count }))
+    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
+    .slice(0, limit);
 }
 
 /** Single source of truth for analyzing one text/json/trs file (used by both Worker and main thread) */
@@ -212,20 +355,41 @@ export function analyzeSingleText(
   const lineCount =
     rawText.length === 0 ? 0 : rawText.split(/\r\n|\r|\n/).length;
 
-  const readableText = extractReadableText(rawText, fileType);
+  const normalize = options.normalizePersian !== false;
+  const readableBase = extractReadableText(
+    rawText,
+    fileType,
+    Boolean(options.jsonIncludeKeys)
+  );
+  const readableText = normalize
+    ? normalizePersianText(readableBase)
+    : readableBase;
   const textForTokens = options.caseSensitive
     ? readableText
     : readableText.toLowerCase();
 
-  const rawMatches = textForTokens.match(/[\p{L}\p{N}_]+/gu) ?? [];
+  const customSet = new Set(
+    (options.customStopWords ?? [])
+      .map((w) => {
+        const trimmed = w.trim();
+        const normalized = normalize ? normalizePersianText(trimmed) : trimmed;
+        return normalized.toLowerCase();
+      })
+      .filter(Boolean)
+  );
+
+  // Preserve internal ZWNJ (\u200c) so Persian compound words remain intact
+  const rawMatches =
+    textForTokens.match(/[\p{L}\p{N}_][\p{L}\p{N}_\u200c]*/gu) ?? [];
   const counts = new Map<string, number>();
   let totalKeptWords = 0;
 
-  for (const token of rawMatches) {
+  for (const rawToken of rawMatches) {
+    const token = rawToken.replace(/\u200c+$/g, '');
     if (token.length < options.minWordLength) continue;
-    if (options.ignoreStopWords && STOP_WORDS_SET.has(token.toLowerCase())) {
-      continue;
-    }
+    const lowerToken = token.toLowerCase();
+    if (customSet.has(lowerToken)) continue;
+    if (options.ignoreStopWords && STOP_WORDS_SET.has(lowerToken)) continue;
     totalKeptWords++;
     counts.set(token, (counts.get(token) ?? 0) + 1);
   }
@@ -237,6 +401,8 @@ export function analyzeSingleText(
   const top = sortedWords[0];
   const durationMs = Number((performance.now() - start).toFixed(2));
 
+  const trsInfo = fileType === 'trs' ? extractTrsStats(rawText) : null;
+
   return {
     file_name: file.name,
     relative_path: file.relativePath,
@@ -245,10 +411,16 @@ export function analyzeSingleText(
     word_count: totalKeptWords,
     most_common_word: top ? top.word : '-',
     most_common_count: top ? top.count : 0,
-    top_words: sortedWords.slice(0, 10),
+    top_words: sortedWords.slice(0, MAX_FILE_TOP_WORDS),
     duration_ms: durationMs,
     worker_id: workerId,
     raw_preview: rawText.slice(0, MAX_PREVIEW_CHARS),
-    readable_preview: readableText.slice(0, MAX_PREVIEW_CHARS),
+    readable_preview: readableBase.slice(0, MAX_PREVIEW_CHARS),
+    ...(trsInfo && trsInfo.speakers.length > 0
+      ? {
+          trs_speakers: trsInfo.speakers,
+          trs_duration_sec: trsInfo.totalDurationSec,
+        }
+      : {}),
   };
 }

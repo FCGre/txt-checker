@@ -5,14 +5,18 @@ import {
   InputTextFile,
   WorkerAllocation,
 } from '../types/analyzer';
-import { analyzeSingleText } from './analyzerCore';
+import { analyzeSingleText, computeGlobalTopWords } from './analyzerCore';
 
 export {
   analyzeSingleText,
+  computeGlobalTopWords,
+  decodeXmlEntities,
   DEFAULT_ANALYSIS_OPTIONS,
   extractReadableText,
+  extractTrsStats,
   getFileType,
   isSupportedFileName,
+  normalizePersianText,
   STOP_WORDS,
   SUPPORTED_EXTENSIONS,
 } from './analyzerCore';
@@ -24,9 +28,13 @@ export {
 } from './fileIo';
 
 export {
+  serializeGlobalWordsCsv,
   serializeReportForPythonJson,
   serializeReportInWorker,
   serializeReportToCsv,
+  serializeReportToMarkdown,
+  serializeSingleFileCsv,
+  serializeSingleFileJson,
 } from './reportSerializers';
 
 export const OPTIONS_STORAGE_KEY = 'winui-analysis-options';
@@ -54,6 +62,21 @@ export function loadSavedAnalysisOptions(
         parsed.minWordLength <= 5
           ? Math.floor(parsed.minWordLength)
           : fallback.minWordLength,
+      normalizePersian:
+        typeof parsed.normalizePersian === 'boolean'
+          ? parsed.normalizePersian
+          : fallback.normalizePersian,
+      jsonIncludeKeys:
+        typeof parsed.jsonIncludeKeys === 'boolean'
+          ? parsed.jsonIncludeKeys
+          : fallback.jsonIncludeKeys,
+      customStopWords: Array.isArray(parsed.customStopWords)
+        ? parsed.customStopWords
+            .filter((item): item is string => typeof item === 'string')
+            .map((w) => w.trim())
+            .filter(Boolean)
+            .slice(0, 100)
+        : fallback.customStopWords,
     };
   } catch {
     return fallback;
@@ -144,7 +167,7 @@ export async function analyzeFilesParallel(
   folderPath: string,
   maxWorkers: number,
   options: AnalysisOptions,
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: (done: number, total: number, etaMs: number | null) => void,
   signal?: AbortSignal
 ): Promise<AnalysisReport> {
   const overallStart = performance.now();
@@ -160,6 +183,7 @@ export async function analyzeFilesParallel(
       execution_time_ms: 0,
       generated_at: new Date().toISOString(),
       options: { ...options },
+      top_words_global: [],
       files: [],
     };
   }
@@ -168,6 +192,15 @@ export async function analyzeFilesParallel(
   let completed = 0;
   let nextIndex = 0;
   const activeWorkers: Worker[] = [];
+
+  const emitProgress = () => {
+    const elapsed = performance.now() - overallStart;
+    const etaMs =
+      completed > 0 && completed < files.length
+        ? Math.max(0, Math.round((elapsed / completed) * (files.length - completed)))
+        : null;
+    onProgress?.(completed, files.length, etaMs);
+  };
 
   const canUseWorkers = typeof Worker !== 'undefined';
 
@@ -204,7 +237,7 @@ export async function analyzeFilesParallel(
                 const idx = nextIndex++;
                 results[idx] = analyzeSingleText(files[idx], workerId, options);
                 completed++;
-                onProgress?.(completed, files.length);
+                emitProgress();
               }
               resolve();
               return;
@@ -225,7 +258,7 @@ export async function analyzeFilesParallel(
                 }
                 results[currentIdx] = evt.data;
                 completed++;
-                onProgress?.(completed, files.length);
+                emitProgress();
                 runNext();
               };
               worker!.onerror = () => {
@@ -240,7 +273,7 @@ export async function analyzeFilesParallel(
                   options
                 );
                 completed++;
-                onProgress?.(completed, files.length);
+                emitProgress();
                 runNext();
               };
               worker!.postMessage({ file: files[currentIdx], workerId, options });
@@ -266,7 +299,7 @@ export async function analyzeFilesParallel(
         const workerId = (index % safeWorkers) + 1;
         results[index] = analyzeSingleText(file, workerId, options);
         completed++;
-        onProgress?.(completed, files.length);
+        emitProgress();
       })
     );
     await Promise.all(batchPromises);
@@ -279,6 +312,7 @@ export async function analyzeFilesParallel(
   const executionTimeMs = Number((performance.now() - overallStart).toFixed(2));
   const totalLines = results.reduce((sum, item) => sum + item.line_count, 0);
   const totalWords = results.reduce((sum, item) => sum + item.word_count, 0);
+  const topWordsGlobal = computeGlobalTopWords(results, 30);
 
   return {
     folder_path: folderPath,
@@ -289,6 +323,7 @@ export async function analyzeFilesParallel(
     execution_time_ms: executionTimeMs,
     generated_at: new Date().toISOString(),
     options: { ...options },
+    top_words_global: topWordsGlobal,
     files: results,
   };
 }
