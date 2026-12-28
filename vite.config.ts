@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {visualizer} from 'rollup-plugin-visualizer';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
@@ -73,6 +74,16 @@ export default defineConfig(() => {
           }
         },
       },
+      ...(process.env.ANALYZE === 'true'
+        ? [
+            visualizer({
+              filename: 'dist/bundle-stats.html',
+              open: false,
+              gzipSize: true,
+              brotliSize: true,
+            }),
+          ]
+        : []),
     ],
     worker: {
       format: 'es' as const,

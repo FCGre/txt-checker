@@ -17,6 +17,18 @@ export {
   SUPPORTED_EXTENSIONS,
 } from './analyzerCore';
 
+export {
+  readFilesWithQueue,
+  triggerBlobDownload,
+  triggerTextDownload,
+} from './fileIo';
+
+export {
+  serializeReportForPythonJson,
+  serializeReportInWorker,
+  serializeReportToCsv,
+} from './reportSerializers';
+
 export const OPTIONS_STORAGE_KEY = 'winui-analysis-options';
 
 export function loadSavedAnalysisOptions(
@@ -55,35 +67,6 @@ export function saveAnalysisOptions(options: AnalysisOptions): void {
   } catch {
     // Ignore storage errors
   }
-}
-
-/** Reads browser File objects using bounded concurrency to avoid RAM spikes on large folders */
-export async function readFilesWithQueue(
-  files: File[],
-  concurrency = 6
-): Promise<InputTextFile[]> {
-  const results: InputTextFile[] = new Array(files.length);
-  let nextIndex = 0;
-
-  const workerCount = Math.max(1, Math.min(concurrency, files.length));
-  const runners = Array.from({ length: workerCount }, async () => {
-    while (nextIndex < files.length) {
-      const idx = nextIndex++;
-      const file = files[idx];
-      const content = await file.text();
-      const relativePath =
-        (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-        file.name;
-      results[idx] = {
-        name: file.name,
-        relativePath,
-        content,
-      };
-    }
-  });
-
-  await Promise.all(runners);
-  return results;
 }
 
 /** Detects logical CPU cores and computes optimal worker count based on file count and total size */
@@ -181,7 +164,7 @@ export async function analyzeFilesParallel(
     };
   }
 
-  const results: FileResult[] = new Array(files.length);
+  const results: FileResult[] = Array.from({ length: files.length });
   let completed = 0;
   let nextIndex = 0;
   const activeWorkers: Worker[] = [];
@@ -308,90 +291,4 @@ export async function analyzeFilesParallel(
     options: { ...options },
     files: results,
   };
-}
-
-/** Build the exact JSON shape saved by Python's save_report_json() */
-export function serializeReportForPythonJson(
-  report: AnalysisReport,
-  pretty: boolean
-): string {
-  const pythonShaped = {
-    folder_path: report.folder_path,
-    total_files: report.total_files,
-    total_lines: report.total_lines,
-    total_words: report.total_words,
-    max_workers: report.max_workers,
-    execution_time_ms: report.execution_time_ms,
-    options: {
-      ignore_stop_words: report.options.ignoreStopWords,
-      min_word_length: report.options.minWordLength,
-      case_sensitive: report.options.caseSensitive,
-    },
-    files: report.files.map((item) => ({
-      file_name: item.file_name,
-      relative_path: item.relative_path,
-      file_type: item.file_type,
-      line_count: item.line_count,
-      word_count: item.word_count,
-      most_common_word: item.most_common_word,
-      most_common_count: item.most_common_count,
-    })),
-  };
-
-  return JSON.stringify(pythonShaped, null, pretty ? 2 : 0);
-}
-
-function escapeCsvCell(value: string | number): string {
-  const str = String(value);
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
-/** Generates Excel-compatible UTF-8 CSV (with BOM so Persian renders properly) */
-export function serializeReportToCsv(report: AnalysisReport): string {
-  const header = [
-    'file_name',
-    'relative_path',
-    'file_type',
-    'line_count',
-    'word_count',
-    'most_common_word',
-    'most_common_count',
-    'duration_ms',
-    'worker_id',
-  ].join(',');
-
-  const rows = report.files.map((item) =>
-    [
-      escapeCsvCell(item.file_name),
-      escapeCsvCell(item.relative_path),
-      escapeCsvCell(item.file_type),
-      item.line_count,
-      item.word_count,
-      escapeCsvCell(item.most_common_word),
-      item.most_common_count,
-      item.duration_ms.toFixed(2),
-      item.worker_id,
-    ].join(',')
-  );
-
-  return `\uFEFF${header}\n${rows.join('\n')}`;
-}
-
-export function triggerTextDownload(
-  content: string,
-  fileName: string,
-  mimeType: string
-): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
 }

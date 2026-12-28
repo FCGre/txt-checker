@@ -1,0 +1,22 @@
+[project]
+name = "parallel-text-analyzer-winui3"
+version = "1.0.0"
+description = "Parallel text analyzer (.txt, .json, .trs) with WinUI 3 desktop UI"
+requires-python = ">=3.15"
+dependencies = [
+    "win32more>=0.8",
+]
+
+[project.optional-dependencies]
+build = ["pyinstaller>=6.10"]
+dev = ["ruff>=0.9", "pytest>=8.0"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

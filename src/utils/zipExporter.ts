@@ -1,48 +1,17 @@
 import { strToU8, zip, type Zippable } from 'fflate';
+import buildExeWorkflow from '../../.github/workflows/build-exe.yml?raw';
+import ciWorkflow from '../../.github/workflows/ci.yml?raw';
 import { BUILD_SCRIPT_FILES, PYTHON_PROJECT_FILES } from '../data/pythonProject';
 import { SAMPLE_TEXT_FILES } from '../data/sampleFiles';
 import { AnalysisReport } from '../types/analyzer';
 import {
   serializeReportForPythonJson,
   serializeReportToCsv,
-} from './parallelAnalyzer';
-
-const GITHUB_WORKFLOW_YML = `name: Build Windows Executables
-
-on:
-  push:
-    branches: [main, master]
-    tags: ['v*']
-  workflow_dispatch:
-
-jobs:
-  build-windows:
-    runs-on: windows-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.15'
-          cache: 'pip'
-      - name: Build WinUI 3 and CLI executables
-        shell: pwsh
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pyinstaller --noconfirm --clean --onefile --noconsole --name "ParallelTextAnalyzer" --add-data "MainPage.xaml;." --collect-all win32more app_winui3.py
-          pyinstaller --noconfirm --clean --onefile --console --name "TextAnalyzerCLI" main_cli.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ParallelTextAnalyzer-Windows-EXE
-          path: dist/*.exe
-`;
+} from './reportSerializers';
 
 /**
  * Generates and downloads a real ZIP archive using lightweight fflate compression,
- * containing Python 3.15 + WinUI 3 sources, PyInstaller build scripts, GitHub Actions
- * Windows CI workflow, sample files (.txt, .json, .trs), and current JSON/CSV reports.
+ * pulling directly from the single-source-of-truth files in python_app/ and .github/workflows/.
  */
 export async function downloadCompleteProjectZip(
   currentReport: AnalysisReport | null
@@ -59,7 +28,8 @@ export async function downloadCompleteProjectZip(
   }
 
   files[`${prefix}.github/workflows/build-exe.yml`] =
-    strToU8(GITHUB_WORKFLOW_YML);
+    strToU8(buildExeWorkflow);
+  files[`${prefix}.github/workflows/ci.yml`] = strToU8(ciWorkflow);
 
   for (const sample of SAMPLE_TEXT_FILES) {
     const innerPath = sample.relativePath.replace(/^sample_files\//, '');

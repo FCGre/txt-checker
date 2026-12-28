@@ -3,8 +3,8 @@ import { Braces, Download, FileSpreadsheet } from 'lucide-react';
 import { AnalysisReport } from '../types/analyzer';
 import {
   serializeReportForPythonJson,
-  serializeReportToCsv,
-  triggerTextDownload,
+  serializeReportInWorker,
+  triggerBlobDownload,
 } from '../utils/parallelAnalyzer';
 import { CodeBlock } from './CodeBlock';
 
@@ -21,22 +21,16 @@ export const JsonView: React.FC<JsonViewProps> = ({ report, onLoadSamples }) => 
     return serializeReportForPythonJson(report, pretty);
   }, [report, pretty]);
 
-  const handleDownloadJson = () => {
-    if (!jsonOutput) return;
-    triggerTextDownload(
-      jsonOutput,
-      'results.json',
-      'application/json;charset=utf-8'
-    );
+  const handleDownloadJson = async () => {
+    if (!report) return;
+    const blob = await serializeReportInWorker(report, 'json', pretty);
+    triggerBlobDownload(blob, 'results.json');
   };
 
-  const handleDownloadCsv = () => {
+  const handleDownloadCsv = async () => {
     if (!report) return;
-    triggerTextDownload(
-      serializeReportToCsv(report),
-      'results.csv',
-      'text/csv;charset=utf-8'
-    );
+    const blob = await serializeReportInWorker(report, 'csv', true);
+    triggerBlobDownload(blob, 'results.csv');
   };
 
   return (

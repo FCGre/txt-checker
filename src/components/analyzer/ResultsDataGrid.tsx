@@ -1,10 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-} from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { ArrowUpDown, Search, X } from 'lucide-react';
 import { FileResult, SupportedFileType } from '../../types/analyzer';
 import { SelectOption, WinUISelect } from '../WinUISelect';
 
@@ -29,16 +25,19 @@ const FORMAT_TEXT_CLASSES: Record<SupportedFileType, string> = {
   trs: 'text-[#874F00] dark:text-[#F9CB78]',
 };
 
-const PAGE_SIZE = 50;
+const VIRTUALIZE_ROWS_THRESHOLD = 40;
+const ROW_HEIGHT_PX = 58;
 
 interface ResultsDataGridProps {
   totalFilesCount: number;
   filteredFiles: FileResult[];
   searchQuery: string;
   sortBy: SortKey;
+  formatFilter: SupportedFileType | null;
   selectedRelativePath: string | null;
   onSearchChange: (q: string) => void;
   onSortChange: (sort: SortKey) => void;
+  onClearFormatFilter: () => void;
   onSelectFile: (relativePath: string) => void;
   onOpenJsonTab: () => void;
 }
@@ -48,26 +47,16 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
   filteredFiles,
   searchQuery,
   sortBy,
+  formatFilter,
   selectedRelativePath,
   onSearchChange,
   onSortChange,
+  onClearFormatFilter,
   onSelectFile,
   onOpenJsonTab,
 }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [page, setPage] = useState(1);
-
-  const totalPages = Math.max(1, Math.ceil(filteredFiles.length / PAGE_SIZE));
-
-  // Reset to page 1 when search or sort changes
-  useEffect(() => {
-    setPage(1);
-  }, [searchQuery, sortBy, totalFilesCount]);
-
-  // Clamp page if filtered list shrinks
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Ctrl+K shortcut to focus table search input
   useEffect(() => {
@@ -82,47 +71,153 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const pagedFiles = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
-    return filteredFiles.slice(start, start + PAGE_SIZE);
-  }, [filteredFiles, page]);
+  const shouldVirtualize = filteredFiles.length > VIRTUALIZE_ROWS_THRESHOLD;
+
+  const rowVirtualizer = useVirtualizer({
+    count: shouldVirtualize ? filteredFiles.length : 0,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: () => ROW_HEIGHT_PX,
+    overscan: 10,
+  });
 
   const handleRowKeyDown = (
     e: React.KeyboardEvent<HTMLTableRowElement>,
-    idxInPage: number
+    idx: number
   ) => {
-    if (e.key === 'ArrowDown' && idxInPage < pagedFiles.length - 1) {
+    if (e.key === 'ArrowDown' && idx < filteredFiles.length - 1) {
       e.preventDefault();
-      const next = pagedFiles[idxInPage + 1];
+      const next = filteredFiles[idx + 1];
       onSelectFile(next.relative_path);
-      const nextRow = e.currentTarget.nextElementSibling as HTMLElement | null;
-      nextRow?.focus();
-    } else if (e.key === 'ArrowUp' && idxInPage > 0) {
+      if (shouldVirtualize) {
+        rowVirtualizer.scrollToIndex(idx + 1, { align: 'auto' });
+      } else {
+        (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+      }
+    } else if (e.key === 'ArrowUp' && idx > 0) {
       e.preventDefault();
-      const prev = pagedFiles[idxInPage - 1];
+      const prev = filteredFiles[idx - 1];
       onSelectFile(prev.relative_path);
-      const prevRow = e.currentTarget
-        .previousElementSibling as HTMLElement | null;
-      prevRow?.focus();
+      if (shouldVirtualize) {
+        rowVirtualizer.scrollToIndex(idx - 1, { align: 'auto' });
+      } else {
+        (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+      }
     }
   };
+
+  const renderRow = (file: FileResult, idx: number) => {
+    const isSelected = selectedRelativePath === file.relative_path;
+    return (
+      <tr
+        key={file.relative_path}
+        tabIndex={0}
+        aria-selected={isSelected}
+        onClick={() => onSelectFile(file.relative_path)}
+        onKeyDown={(e) => handleRowKeyDown(e, idx)}
+        className={`relative cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0067C0] dark:focus-visible:outline-[#4CC2FF] ${
+          isSelected
+            ? 'bg-[#EAF3FB]/90 dark:bg-[#1F3447]/80'
+            : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.035]'
+        }`}
+      >
+        <td className="relative px-4 py-2.5 text-right">
+          {isSelected && (
+            <span
+              aria-hidden="true"
+              className="winui-indicator absolute right-0 top-1/2 h-6 w-[3px] rounded-full bg-[#0067C0] dark:bg-[#4CC2FF]"
+            />
+          )}
+          <div className="flex items-center gap-2">
+            <bdi
+              dir="ltr"
+              className="inline-block font-mono text-[13px] font-medium text-[#1A1A1A] dark:text-[#F2F2F2]"
+            >
+              {file.file_name}
+            </bdi>
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#666C78] dark:text-[#A0A8B6]">
+            <span className="inline-flex items-center gap-1 font-mono font-semibold uppercase">
+              <span
+                className={`${FORMAT_DOT_CLASSES[file.file_type]} h-1.5 w-1.5 rounded-full`}
+                aria-hidden="true"
+              />
+              <bdi dir="ltr" className={FORMAT_TEXT_CLASSES[file.file_type]}>
+                .{file.file_type}
+              </bdi>
+            </span>
+            <span aria-hidden="true">·</span>
+            <bdi dir="ltr" className="font-mono">
+              {file.relative_path}
+            </bdi>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-[11px] tabular-nums">
+              نخ {file.worker_id}
+            </span>
+          </div>
+        </td>
+        <td className="px-3 py-2.5 text-center font-mono text-[13px] font-medium tabular-nums text-[#1A1A1A] dark:text-[#EFEFEF]">
+          {file.line_count}
+        </td>
+        <td className="px-3 py-2.5 text-center font-mono text-[13px] font-medium tabular-nums text-[#1A1A1A] dark:text-[#EFEFEF]">
+          {file.word_count}
+        </td>
+        <td className="px-4 py-2.5 text-right">
+          <bdi className="font-medium text-[#1A1A1A] dark:text-[#F2F2F2]">
+            {file.most_common_word}
+          </bdi>
+          {file.most_common_count > 0 && (
+            <span className="mr-1.5 font-mono text-xs tabular-nums text-[#565A62] dark:text-[#B4BAC4]">
+              ({file.most_common_count})
+            </span>
+          )}
+        </td>
+        <td className="px-3 py-2.5 text-center font-mono text-xs tabular-nums text-[#565A62] dark:text-[#B4BAC4]">
+          <bdi dir="ltr">{file.duration_ms.toFixed(2)} ms</bdi>
+        </td>
+      </tr>
+    );
+  };
+
+  const virtualItems = shouldVirtualize ? rowVirtualizer.getVirtualItems() : [];
+  const paddingTop = virtualItems.length > 0 ? virtualItems[0].start : 0;
+  const paddingBottom =
+    virtualItems.length > 0
+      ? rowVirtualizer.getTotalSize() -
+        virtualItems[virtualItems.length - 1].end
+      : 0;
 
   return (
     <div className="winui-card rounded-lg xl:col-span-8">
       <div className="relative z-20 flex flex-col gap-3 rounded-t-lg border-b border-black/[0.06] px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.07]">
-        <div className="relative flex-1 sm:max-w-xs">
-          <Search
-            className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7A818D] dark:text-[#98A0AE]"
-            aria-hidden="true"
-          />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="جستجو در نام فایل یا کلمه... (Ctrl+K)"
-            className="w-full rounded-md border border-black/[0.1] bg-black/[0.02] py-1.5 pr-9 pl-3 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:border-[#0067C0] focus:outline-none dark:border-white/[0.1] dark:bg-black/[0.2] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] dark:focus:border-[#4CC2FF]"
-          />
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7A818D] dark:text-[#98A0AE]"
+              aria-hidden="true"
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="جستجو در نام فایل یا کلمه... (Ctrl+K)"
+              className="w-full rounded-md border border-black/[0.1] bg-black/[0.02] py-1.5 pr-9 pl-3 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:border-[#0067C0] focus:outline-none dark:border-white/[0.1] dark:bg-black/[0.2] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] dark:focus:border-[#4CC2FF]"
+            />
+          </div>
+
+          {formatFilter && (
+            <button
+              type="button"
+              onClick={onClearFormatFilter}
+              className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-[#0067C0] dark:text-[#4CC2FF]"
+            >
+              <span>فیلتر:</span>
+              <bdi dir="ltr" className="font-mono uppercase">
+                .{formatFilter}
+              </bdi>
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 text-xs text-[#565A62] dark:text-[#B4BAC4]">
@@ -140,10 +235,13 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div
+        ref={scrollContainerRef}
+        className={`overflow-auto ${shouldVirtualize ? 'max-h-[560px]' : ''}`}
+      >
         <table className="w-full border-collapse text-right text-sm">
-          <thead>
-            <tr className="border-b border-black/[0.06] bg-black/[0.02] text-xs font-medium text-[#565A62] dark:border-white/[0.07] dark:bg-white/[0.025] dark:text-[#B4BAC4]">
+          <thead className="sticky top-0 z-10 bg-[#F4F6F9]/95 backdrop-blur-md dark:bg-[#2A2D35]/95">
+            <tr className="border-b border-black/[0.06] text-xs font-medium text-[#565A62] dark:border-white/[0.07] dark:text-[#B4BAC4]">
               <th className="px-4 py-2.5 text-right">نام فایل</th>
               <th className="px-3 py-2.5 text-center tabular-nums">خطوط</th>
               <th className="px-3 py-2.5 text-center tabular-nums">کلمات</th>
@@ -154,139 +252,53 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
-            {pagedFiles.length === 0 ? (
+            {filteredFiles.length === 0 ? (
               <tr>
                 <td
                   colSpan={5}
                   className="px-4 py-8 text-center text-sm text-[#565A62] dark:text-[#B4BAC4]"
                 >
-                  موردی مطابق جستجوی شما یافت نشد.
+                  موردی مطابق فیلتر یا جستجوی شما یافت نشد.
                 </td>
               </tr>
-            ) : (
-              pagedFiles.map((file, idx) => {
-                const isSelected = selectedRelativePath === file.relative_path;
-                return (
-                  <tr
-                    key={file.relative_path}
-                    tabIndex={0}
-                    aria-selected={isSelected}
-                    onClick={() => onSelectFile(file.relative_path)}
-                    onKeyDown={(e) => handleRowKeyDown(e, idx)}
-                    className={`relative cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0067C0] dark:focus-visible:outline-[#4CC2FF] ${
-                      isSelected
-                        ? 'bg-[#EAF3FB]/90 dark:bg-[#1F3447]/80'
-                        : 'hover:bg-black/[0.025] dark:hover:bg-white/[0.035]'
-                    }`}
-                  >
-                    <td className="relative px-4 py-2.5 text-right">
-                      {isSelected && (
-                        <span
-                          aria-hidden="true"
-                          className="winui-indicator absolute right-0 top-1/2 h-6 w-[3px] rounded-full bg-[#0067C0] dark:bg-[#4CC2FF]"
-                        />
-                      )}
-                      <div className="flex items-center gap-2">
-                        <bdi
-                          dir="ltr"
-                          className="inline-block font-mono text-[13px] font-medium text-[#1A1A1A] dark:text-[#F2F2F2]"
-                        >
-                          {file.file_name}
-                        </bdi>
-                      </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#666C78] dark:text-[#A0A8B6]">
-                        <span className="inline-flex items-center gap-1 font-mono font-semibold uppercase">
-                          <span
-                            className={`${FORMAT_DOT_CLASSES[file.file_type]} h-1.5 w-1.5 rounded-full`}
-                            aria-hidden="true"
-                          />
-                          <bdi
-                            dir="ltr"
-                            className={FORMAT_TEXT_CLASSES[file.file_type]}
-                          >
-                            .{file.file_type}
-                          </bdi>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <bdi dir="ltr" className="font-mono">
-                          {file.relative_path}
-                        </bdi>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono text-[11px] tabular-nums">
-                          نخ {file.worker_id}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono text-[13px] font-medium tabular-nums text-[#1A1A1A] dark:text-[#EFEFEF]">
-                      {file.line_count}
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono text-[13px] font-medium tabular-nums text-[#1A1A1A] dark:text-[#EFEFEF]">
-                      {file.word_count}
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <bdi className="font-medium text-[#1A1A1A] dark:text-[#F2F2F2]">
-                        {file.most_common_word}
-                      </bdi>
-                      {file.most_common_count > 0 && (
-                        <span className="mr-1.5 font-mono text-xs tabular-nums text-[#565A62] dark:text-[#B4BAC4]">
-                          ({file.most_common_count})
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-center font-mono text-xs tabular-nums text-[#565A62] dark:text-[#B4BAC4]">
-                      <bdi dir="ltr">{file.duration_ms.toFixed(2)} ms</bdi>
-                    </td>
+            ) : shouldVirtualize ? (
+              <>
+                {paddingTop > 0 && (
+                  <tr>
+                    <td colSpan={5} style={{ height: `${paddingTop}px` }} />
                   </tr>
-                );
-              })
+                )}
+                {virtualItems.map((vRow) =>
+                  renderRow(filteredFiles[vRow.index], vRow.index)
+                )}
+                {paddingBottom > 0 && (
+                  <tr>
+                    <td colSpan={5} style={{ height: `${paddingBottom}px` }} />
+                  </tr>
+                )}
+              </>
+            ) : (
+              filteredFiles.map((file, idx) => renderRow(file, idx))
             )}
           </tbody>
         </table>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-black/[0.06] px-4 py-2.5 text-xs text-[#565A62] dark:border-white/[0.07] dark:text-[#B4BAC4]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="tabular-nums">
-            نمایش{' '}
-            <span className="font-mono">
-              {pagedFiles.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}–
-              {(page - 1) * PAGE_SIZE + pagedFiles.length}
-            </span>{' '}
-            از <span className="font-mono">{filteredFiles.length}</span> فایل
-            {filteredFiles.length !== totalFilesCount && (
-              <>
-                {' '}
-                (کل: <span className="font-mono">{totalFilesCount}</span>)
-              </>
-            )}
-          </span>
-
-          {totalPages > 1 && (
-            <div className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                aria-label="صفحه قبل"
-                className="winui-btn-subtle inline-flex cursor-pointer items-center rounded p-1 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-              <span className="px-1.5 font-mono text-[11px] tabular-nums">
-                {page} / {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                aria-label="صفحه بعد"
-                className="winui-btn-subtle inline-flex cursor-pointer items-center rounded p-1 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
+        <span className="tabular-nums">
+          نمایش <span className="font-mono">{filteredFiles.length}</span> فایل
+          {filteredFiles.length !== totalFilesCount && (
+            <>
+              {' '}
+              از <span className="font-mono">{totalFilesCount}</span>
+            </>
           )}
-        </div>
+          {shouldVirtualize && (
+            <span className="mr-2 text-[11px] text-[#0067C0] dark:text-[#4CC2FF]">
+              (اسکرول مجازی فعال)
+            </span>
+          )}
+        </span>
 
         <button
           type="button"

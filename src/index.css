@@ -346,3 +346,8 @@
     transform: none;
   }
 }
+
+.guide-card-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}

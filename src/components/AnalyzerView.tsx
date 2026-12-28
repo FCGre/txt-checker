@@ -17,6 +17,7 @@ import {
   AnalysisReport,
   FileResult,
   InputTextFile,
+  SupportedFileType,
   WorkerAllocation,
 } from '../types/analyzer';
 import { HistoryEntry } from '../utils/historyStore';
@@ -24,8 +25,8 @@ import {
   isSupportedFileName,
   readFilesWithQueue,
   serializeReportForPythonJson,
-  serializeReportToCsv,
-  triggerTextDownload,
+  serializeReportInWorker,
+  triggerBlobDownload,
 } from '../utils/parallelAnalyzer';
 import { AnalyticsInsightsRow } from './AnalyticsInsightsRow';
 import { FileDetailPanel } from './FileDetailPanel';
@@ -92,6 +93,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
   const [sortBy, setSortBy] = useState<SortKey>('words');
+  const [formatFilter, setFormatFilter] = useState<SupportedFileType | null>(null);
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
   const [copiedJson, setCopiedJson] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -152,6 +154,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     if (!report) return [];
     const query = deferredSearch.trim().toLowerCase();
     const filtered = report.files.filter((file) => {
+      if (formatFilter && file.file_type !== formatFilter) return false;
       if (!query) return true;
       return (
         file.file_name.toLowerCase().includes(query) ||
@@ -173,7 +176,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
           return b.word_count - a.word_count;
       }
     });
-  }, [report, deferredSearch, sortBy]);
+  }, [report, deferredSearch, formatFilter, sortBy]);
 
   const activeDetail: FileResult | null = useMemo(() => {
     if (!report || report.files.length === 0) return null;
@@ -187,23 +190,17 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     return filteredAndSortedFiles[0] ?? null;
   }, [report, selectedFilePath, filteredAndSortedFiles]);
 
-  const handleDownloadJson = () => {
+  const handleDownloadJson = async () => {
     if (!report) return;
-    triggerTextDownload(
-      serializeReportForPythonJson(report, true),
-      'results.json',
-      'application/json;charset=utf-8'
-    );
+    const blob = await serializeReportInWorker(report, 'json', true);
+    triggerBlobDownload(blob, 'results.json');
     onNotify('success', 'فایل results.json دانلود شد.');
   };
 
-  const handleDownloadCsv = () => {
+  const handleDownloadCsv = async () => {
     if (!report) return;
-    triggerTextDownload(
-      serializeReportToCsv(report),
-      'results.csv',
-      'text/csv;charset=utf-8'
-    );
+    const blob = await serializeReportInWorker(report, 'csv', true);
+    triggerBlobDownload(blob, 'results.csv');
     onNotify('success', 'فایل اکسل results.csv (UTF-8 BOM) دانلود شد.');
   };
 
@@ -331,40 +328,40 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         }`}
       >
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center">
             <button
               type="button"
               onClick={() => folderInputRef.current?.click()}
-              className="winui-btn-accent inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0067C0]"
+              className="winui-btn-accent inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0067C0] sm:w-auto"
             >
-              <FolderOpen className="h-4 w-4" aria-hidden="true" />
+              <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>انتخاب پوشه</span>
             </button>
 
             <button
               type="button"
               onClick={() => singleFileInputRef.current?.click()}
-              className="winui-btn-subtle inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium"
+              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium sm:w-auto"
             >
-              <FileText className="h-4 w-4" aria-hidden="true" />
+              <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>انتخاب فایل تکی</span>
             </button>
 
             <button
               type="button"
               onClick={() => filesInputRef.current?.click()}
-              className="winui-btn-subtle inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium"
+              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium sm:w-auto"
             >
-              <Upload className="h-4 w-4" aria-hidden="true" />
+              <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>انتخاب چند فایل</span>
             </button>
 
             <button
               type="button"
               onClick={onLoadSamples}
-              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-3 py-2 text-sm font-medium text-[#3D424B] transition-colors hover:bg-black/[0.045] dark:text-[#D5DAE3] dark:hover:bg-white/[0.065]"
+              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium sm:w-auto sm:border-transparent sm:bg-transparent sm:shadow-none sm:backdrop-blur-none sm:hover:bg-black/[0.045] sm:dark:border-transparent sm:dark:bg-transparent sm:dark:hover:bg-white/[0.065]"
             >
-              <FileText className="h-4 w-4" aria-hidden="true" />
+              <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>فایل‌های نمونه</span>
             </button>
 
@@ -372,13 +369,13 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHistory((prev) => !prev)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-2 text-xs font-medium transition-colors ${
+                className={`inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-2 text-xs font-medium transition-colors sm:w-auto ${
                   showHistory
                     ? 'border-[#0067C0]/30 bg-[#0067C0]/10 text-[#005BA9] dark:border-[#4CC2FF]/35 dark:bg-[#4CC2FF]/15 dark:text-[#4CC2FF]'
-                    : 'border-transparent text-[#5C616B] hover:bg-black/[0.045] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06]'
+                    : 'border-black/[0.08] text-[#5C616B] hover:bg-black/[0.045] sm:border-transparent dark:border-white/[0.08] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] sm:dark:border-transparent'
                 }`}
               >
-                <History className="h-3.5 w-3.5" aria-hidden="true" />
+                <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>تاریخچه ({history.length})</span>
               </button>
             )}
@@ -387,9 +384,11 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               <button
                 type="button"
                 onClick={onClear}
-                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-2 text-xs font-medium text-[#5C616B] transition-colors hover:bg-black/[0.045] hover:text-[#1A1A1A] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] dark:hover:text-[#FFFFFF]"
+                className={`inline-flex w-full cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md border border-black/[0.08] px-2.5 py-2 text-xs font-medium text-[#5C616B] transition-colors hover:bg-black/[0.045] hover:text-[#1A1A1A] sm:w-auto sm:border-transparent dark:border-white/[0.08] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] dark:hover:text-[#FFFFFF] sm:dark:border-transparent ${
+                  history.length === 0 ? 'col-span-2 sm:col-span-1' : ''
+                }`}
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>پاک کردن</span>
               </button>
             )}
@@ -503,7 +502,13 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       {report && <KpiSummaryRow report={report} />}
 
       {report && report.files.length > 0 && (
-        <AnalyticsInsightsRow report={report} />
+        <AnalyticsInsightsRow
+          report={report}
+          activeFormat={formatFilter}
+          onToggleFormat={(type) =>
+            setFormatFilter((prev) => (prev === type ? null : type))
+          }
+        />
       )}
 
       {!report || report.files.length === 0 ? (
@@ -537,9 +542,11 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             filteredFiles={filteredAndSortedFiles}
             searchQuery={searchQuery}
             sortBy={sortBy}
+            formatFilter={formatFilter}
             selectedRelativePath={activeDetail?.relative_path ?? null}
             onSearchChange={setSearchQuery}
             onSortChange={setSortBy}
+            onClearFormatFilter={() => setFormatFilter(null)}
             onSelectFile={setSelectedFilePath}
             onOpenJsonTab={onOpenJsonTab}
           />

@@ -1,0 +1,74 @@
+<Page
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    FlowDirection="RightToLeft"
+    FontFamily="Vazirmatn, Segoe UI Variable Text"
+    Padding="28">
+
+    <Grid RowSpacing="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- عنوان برنامه با فونت نمایشی Lalezar -->
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock
+                Text="تحلیلگر موازی فایل‌های متنی"
+                FontFamily="Lalezar, Vazirmatn, Segoe UI Variable Display"
+                FontSize="28"
+                FontWeight="Normal" />
+            <TextBlock
+                Text="مسیر پوشه یا فایل‌های .txt .json و .trs را وارد کنید تا خطوط، کلمات و پرتکرارترین کلمه تحلیل شوند."
+                Opacity="0.72" />
+        </StackPanel>
+
+        <!-- نوار دریافت مسیر پوشه و دکمه‌ها -->
+        <Grid Grid.Row="1" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox
+                x:Name="FolderBox"
+                Grid.Column="0"
+                PlaceholderText="مثال: C:\Users\Name\Documents\Texts" />
+
+            <Button
+                x:Name="AnalyzeButton"
+                Grid.Column="1"
+                Content="شروع تحلیل"
+                Style="{StaticResource AccentButtonStyle}" />
+
+            <Button
+                x:Name="SaveJsonButton"
+                Grid.Column="2"
+                Content="ذخیره JSON"
+                IsEnabled="False" />
+        </Grid>
+
+        <!-- خلاصه آمار -->
+        <Border
+            Grid.Row="2"
+            Padding="14"
+            CornerRadius="6"
+            BorderThickness="1"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+            <TextBlock
+                x:Name="SummaryText"
+                Text="هنوز پوشه‌ای تحلیل نشده است."
+                FontWeight="Medium" />
+        </Border>
+
+        <!-- لیست نتایج فایل‌ها -->
+        <ListView
+            x:Name="ResultsList"
+            Grid.Row="3"
+            SelectionMode="None" />
+    </Grid>
+</Page>

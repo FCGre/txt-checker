@@ -1,9 +1,11 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { Layers } from 'lucide-react';
 import { AnalysisReport, SupportedFileType } from '../types/analyzer';
 
 interface AnalyticsInsightsRowProps {
   report: AnalysisReport;
+  activeFormat: SupportedFileType | null;
+  onToggleFormat: (type: SupportedFileType) => void;
 }
 
 const FORMAT_LABELS: Record<SupportedFileType, string> = {
@@ -18,8 +20,16 @@ const FORMAT_BAR_CLASSES: Record<SupportedFileType, string> = {
   trs: 'bg-[#9D5D00] dark:bg-[#F7B955]',
 };
 
+const FORMAT_ACTIVE_BORDER: Record<SupportedFileType, string> = {
+  txt: 'border-[#0067C0]/55 bg-[#EAF3FB]/85 dark:border-[#4CC2FF]/55 dark:bg-[#1E3345]/75',
+  json: 'border-[#0F7B0F]/55 bg-[#EDF8ED]/85 dark:border-[#6CCB5F]/55 dark:bg-[#1E3522]/75',
+  trs: 'border-[#9D5D00]/55 bg-[#FDF5E7]/85 dark:border-[#F7B955]/55 dark:bg-[#3A2F1C]/75',
+};
+
 export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
   report,
+  activeFormat,
+  onToggleFormat,
 }) => {
   const formatBreakdown = useMemo(() => {
     const map: Record<SupportedFileType, { count: number; words: number }> = {
@@ -57,6 +67,9 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
           <h2 className="font-display text-lg font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
             سهم فرمت‌ها
           </h2>
+          <span className="text-[11px] text-[#666C78] dark:text-[#98A0AE]">
+            (برای فیلتر جدول کلیک کنید)
+          </span>
         </div>
 
         <div className="text-xs text-[#565A62] dark:text-[#A8B0BE]">
@@ -70,9 +83,16 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
       <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.09]">
         {formatBreakdown.map((item) =>
           item.wordPct > 0 ? (
-            <div
+            <button
               key={item.type}
-              className={`${FORMAT_BAR_CLASSES[item.type]} h-full transition-all duration-300`}
+              type="button"
+              onClick={() => onToggleFormat(item.type)}
+              aria-label={`فیلتر ${item.label}`}
+              className={`${FORMAT_BAR_CLASSES[item.type]} h-full cursor-pointer transition-all duration-300 ${
+                activeFormat && activeFormat !== item.type
+                  ? 'opacity-35'
+                  : 'opacity-100'
+              }`}
               style={{ width: `${item.wordPct}%` }}
               title={`${item.label}: ${item.wordPct}%`}
             />
@@ -80,38 +100,54 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
         )}
       </div>
 
-      {/* Per-format breakdown cards */}
+      {/* Interactive per-format filter cards */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-        {formatBreakdown.map((item) => (
-          <div
-            key={item.type}
-            className="flex items-center justify-between gap-3 rounded-md border border-black/[0.06] bg-black/[0.02] px-3 py-2 dark:border-white/[0.06] dark:bg-white/[0.03]"
-          >
-            <div className="flex items-center gap-2">
-              <span
-                className={`${FORMAT_BAR_CLASSES[item.type]} h-2.5 w-2.5 shrink-0 rounded-full`}
-                aria-hidden="true"
-              />
-              <bdi
-                dir="ltr"
-                className="font-mono text-xs font-semibold text-[#1A1A1A] dark:text-[#F2F2F2]"
-              >
-                {item.label}
-              </bdi>
-              <span className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                (<span className="font-mono tabular-nums">{item.count}</span> فایل)
-              </span>
-            </div>
-            <div className="text-left">
-              <span className="font-mono text-xs font-semibold tabular-nums text-[#1A1A1A] dark:text-[#F2F2F2]">
-                {item.wordPct}%
-              </span>
-              <span className="mr-1.5 text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                <span className="font-mono tabular-nums">{item.words}</span> کلمه
-              </span>
-            </div>
-          </div>
-        ))}
+        {formatBreakdown.map((item) => {
+          const isActive = activeFormat === item.type;
+          return (
+            <button
+              key={item.type}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => onToggleFormat(item.type)}
+              className={`flex cursor-pointer items-center justify-between gap-3 rounded-md border px-3 py-2 text-right transition-colors focus-visible:outline-2 focus-visible:outline-[#0067C0] dark:focus-visible:outline-[#4CC2FF] ${
+                isActive
+                  ? FORMAT_ACTIVE_BORDER[item.type]
+                  : 'border-black/[0.06] bg-black/[0.02] hover:bg-black/[0.04] dark:border-white/[0.06] dark:bg-white/[0.03] dark:hover:bg-white/[0.055]'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={`${FORMAT_BAR_CLASSES[item.type]} h-2.5 w-2.5 shrink-0 rounded-full`}
+                  aria-hidden="true"
+                />
+                <bdi
+                  dir="ltr"
+                  className="font-mono text-xs font-semibold text-[#1A1A1A] dark:text-[#F2F2F2]"
+                >
+                  {item.label}
+                </bdi>
+                <span className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
+                  (<span className="font-mono tabular-nums">{item.count}</span> فایل)
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                <span className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
+                  <span className="font-mono tabular-nums">{item.words}</span> کلمه
+                </span>
+                <span aria-hidden="true" className="text-[11px] text-[#8E95A2] dark:text-[#6E7685]">
+                  ·
+                </span>
+                <bdi
+                  dir="ltr"
+                  className="inline-block min-w-[2.4rem] text-left font-mono text-xs font-semibold tabular-nums text-[#1A1A1A] dark:text-[#F2F2F2]"
+                >
+                  {item.wordPct}%
+                </bdi>
+              </div>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

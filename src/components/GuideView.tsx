@@ -32,7 +32,7 @@ export const GuideView: React.FC<GuideViewProps> = ({ onOpenCodeTab }) => {
         {GUIDE_STEPS.map((step) => (
           <article
             key={step.number}
-            className="winui-card winui-card-hover flex flex-col gap-3 rounded-lg p-5"
+            className="winui-card winui-card-hover guide-card-cv flex flex-col gap-3 rounded-lg p-5"
           >
             <div className="flex items-center gap-2 text-xs text-[#565A62] dark:text-[#B4BAC4]">
               <span className="font-mono font-semibold text-[#0067C0] dark:text-[#4CC2FF]">
