@@ -1,0 +1,64 @@
+version: 2
+
+updates:
+  # وابستگی‌های وب (Node.js / npm)
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tehran"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react*"
+      lint-and-format:
+        patterns:
+          - "eslint*"
+          - "@eslint/*"
+          - "typescript-eslint"
+          - "oxlint"
+          - "prettier*"
+      testing:
+        patterns:
+          - "vitest"
+          - "@playwright/test"
+    labels:
+      - "dependencies"
+      - "javascript"
+
+  # وابستگی‌های پایتون ۳.۱۵ (pip / pyproject.toml)
+  - package-ecosystem: "pip"
+    directory: "/python_app"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tehran"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(py-deps)"
+    labels:
+      - "dependencies"
+      - "python"
+
+  # اکشن‌های GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Tehran"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(ci)"
+    labels:
+      - "dependencies"
+      - "github-actions"
