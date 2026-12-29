@@ -67,6 +67,15 @@ export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
+  useEffect(() => {
+    if (!showIOSGuide) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowIOSGuide(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showIOSGuide]);
+
   if (isInstalled) return null;
 
   if (isInstallable) {
@@ -96,8 +105,17 @@ export const PWAInstallButton: React.FC = () => {
         </button>
 
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4">
-            <div className="winui-acrylic w-full max-w-sm space-y-3 rounded-xl p-5 text-right">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="راهنمای نصب روی آیفون و آیپد"
+            onClick={() => setShowIOSGuide(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="winui-acrylic winui-popover w-full max-w-sm space-y-3 rounded-xl p-5 text-right"
+            >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
                   نصب روی آیفون و آیپد

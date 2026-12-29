@@ -197,15 +197,17 @@ def main(argv: list[str] | None = None) -> int:
             use_bidi,
         )
 
+    exit_code = 0
     try:
         saved_path = save_report_json(report, args.output)
         _print_fa(f"\n[OK] خروجی JSON ذخیره شد در: {saved_path}", use_bidi)
     except Exception as error:
         _print_fa(f"\n[!] خطا در ذخیره خروجی JSON: {error}", use_bidi)
+        exit_code = 1
 
     if interactive:
         _pause_if_interactive(use_bidi)
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

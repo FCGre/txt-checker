@@ -31,6 +31,20 @@ def test_analyze_file_with_custom_stop_words_and_zwnj(tmp_path: Path) -> None:
     assert any(wc.word == "می‌شود" for wc in result.top_words)
 
 
+def test_persian_punctuation_not_glued_to_tokens(tmp_path: Path) -> None:
+    target = tmp_path / "punct.txt"
+    target.write_text("سلام، سلام؟ پایتون؛ عالی! می‌شود.", encoding="utf-8")
+
+    result = analyze_file(target, tmp_path, ignore_stop_words=True)
+    words = {wc.word: wc.count for wc in result.top_words}
+    assert words["سلام"] == 2
+    assert "پایتون" in words
+    assert "عالی" in words
+    assert "می‌شود" in words
+    assert "سلام،" not in words
+    assert "سلام؟" not in words
+
+
 def test_analyze_trs_entities_and_speakers(tmp_path: Path) -> None:
     target = tmp_path / "dialog.trs"
     target.write_text(

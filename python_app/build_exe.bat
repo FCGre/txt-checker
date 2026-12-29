@@ -11,14 +11,9 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if not exist "..\dist\index.html" (
-    echo [1/4] Building web UI bundle...
-    where npm >nul 2>&1
-    if errorlevel 1 (
-        echo [Error] ..\dist\index.html not found and npm is not installed.
-        pause
-        exit /b 1
-    )
+where npm >nul 2>&1
+if not errorlevel 1 (
+    echo [1/4] Building fresh web UI bundle...
     pushd ..
     if exist "package-lock.json" (
         call npm ci
@@ -27,6 +22,12 @@ if not exist "..\dist\index.html" (
     )
     call npm run build
     popd
+) else if not exist "..\dist\index.html" (
+    echo [Error] ..\dist\index.html not found and npm is not installed.
+    pause
+    exit /b 1
+) else (
+    echo [1/4] npm not found; reusing existing ..\dist bundle.
 )
 
 if not exist ".venv" (

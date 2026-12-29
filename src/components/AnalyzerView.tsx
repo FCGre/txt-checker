@@ -118,6 +118,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
   const singleFileInputRef = useRef<HTMLInputElement>(null);
   const filesInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
+  const shortcutHandledRef = useRef(false);
+  const copyJsonTimerRef = useRef<number | null>(null);
+  const copyMdTimerRef = useRef<number | null>(null);
 
   const [isWindowDragging, setIsWindowDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -137,8 +140,10 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
   const [showPasteModal, setShowPasteModal] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
-  // Support PWA manifest quick-action shortcuts (?action=paste / ?action=samples)
+  // Support PWA manifest quick-action shortcuts (?action=paste / ?action=samples) once on mount
   useEffect(() => {
+    if (shortcutHandledRef.current) return;
+    shortcutHandledRef.current = true;
     const params = new URLSearchParams(window.location.search);
     const action = params.get('action');
     if (action === 'paste') {
@@ -147,6 +152,17 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       onLoadSamples();
     }
   }, [onLoadSamples]);
+
+  useEffect(() => {
+    return () => {
+      if (copyJsonTimerRef.current !== null) {
+        window.clearTimeout(copyJsonTimerRef.current);
+      }
+      if (copyMdTimerRef.current !== null) {
+        window.clearTimeout(copyMdTimerRef.current);
+      }
+    };
+  }, []);
 
   const readFileList = useCallback(
     async (fileList: FileList | File[]) => {
@@ -167,18 +183,30 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       const totalBytes = supportedFiles.reduce((sum, f) => sum + f.size, 0);
       const readStart = performance.now();
       onReadingProgress(0, supportedFiles.length, null, 0, totalBytes);
-      const loaded = await readFilesWithQueue(
-        supportedFiles,
-        6,
-        (done, total, loadedBytes, sumBytes) => {
-          const elapsed = performance.now() - readStart;
-          const etaMs =
-            done > 0 && done < total
-              ? Math.max(0, Math.round((elapsed / done) * (total - done)))
-              : null;
-          onReadingProgress(done, total, etaMs, loadedBytes, sumBytes);
-        }
-      );
+      let loaded: InputTextFile[];
+      try {
+        loaded = await readFilesWithQueue(
+          supportedFiles,
+          6,
+          (done, total, loadedBytes, sumBytes) => {
+            const elapsed = performance.now() - readStart;
+            const etaMs =
+              done > 0 && done < total
+                ? Math.max(0, Math.round((elapsed / done) * (total - done)))
+                : null;
+            onReadingProgress(done, total, etaMs, loadedBytes, sumBytes);
+          }
+        );
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? `خطا در خواندن فایل‌ها: ${err.message}`
+            : 'خطا در خواندن فایل‌های انتخاب‌شده رخ داد.';
+        setLocalError(msg);
+        onNotify('error', msg);
+        onClear();
+        return;
+      }
 
       const firstRel = loaded[0]?.relativePath ?? '';
       const detectedFolder = firstRel.includes('/')
@@ -188,12 +216,13 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
           : `انتخاب دستی (${loaded.length} فایل)`;
 
       setSelectedFilePath(null);
+      setFormatFilter(null);
       setWordFilter(null);
       setCheckedPaths(new Set());
       onSelectFiles(loaded, detectedFolder, false);
       onNotify('info', `${loaded.length} فایل برای تحلیل موازی بارگذاری شد.`);
     },
-    [onNotify, onReadingProgress, onSelectFiles]
+    [onClear, onNotify, onReadingProgress, onSelectFiles]
   );
 
   // Full-viewport drag-and-drop listener with depth counter to eliminate flicker
@@ -271,6 +300,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     }
     setLocalError(null);
     setSelectedFilePath(null);
+    setFormatFilter(null);
     setWordFilter(null);
     setCheckedPaths(new Set());
     onSelectFiles(picked.files, picked.folderName, false);
@@ -307,6 +337,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
   const handlePasteAnalyze = (name: string, content: string) => {
     setLocalError(null);
     setSelectedFilePath(null);
+    setFormatFilter(null);
     setWordFilter(null);
     setCheckedPaths(new Set());
     onSelectFiles([{ name, relativePath: name, content }], name, false);
@@ -454,31 +485,47 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
 
   const handleDownloadJson = async () => {
     if (!exportTargetReport) return;
-    const blob = await serializeReportInWorker(
-      exportTargetReport,
-      'json',
-      true
-    );
-    triggerBlobDownload(blob, 'results.json');
-    onNotify('success', `فایل results.json${exportSuffix} دانلود شد.`);
+    try {
+      const blob = await serializeReportInWorker(
+        exportTargetReport,
+        'json',
+        true
+      );
+      triggerBlobDownload(blob, 'results.json');
+      onNotify('success', `فایل results.json${exportSuffix} دانلود شد.`);
+    } catch {
+      onNotify('error', 'خطا در ساخت فایل خروجی JSON رخ داد.');
+    }
   };
 
   const handleDownloadCsv = async () => {
     if (!exportTargetReport) return;
-    const blob = await serializeReportInWorker(exportTargetReport, 'csv', true);
-    triggerBlobDownload(blob, 'results.csv');
-    onNotify('success', `فایل اکسل results.csv${exportSuffix} دانلود شد.`);
+    try {
+      const blob = await serializeReportInWorker(
+        exportTargetReport,
+        'csv',
+        true
+      );
+      triggerBlobDownload(blob, 'results.csv');
+      onNotify('success', `فایل اکسل results.csv${exportSuffix} دانلود شد.`);
+    } catch {
+      onNotify('error', 'خطا در ساخت فایل خروجی CSV رخ داد.');
+    }
   };
 
   const handleDownloadMarkdown = async () => {
     if (!exportTargetReport) return;
-    const blob = await serializeReportInWorker(
-      exportTargetReport,
-      'markdown',
-      true
-    );
-    triggerBlobDownload(blob, 'report.md');
-    onNotify('success', `خلاصه گزارش report.md${exportSuffix} دانلود شد.`);
+    try {
+      const blob = await serializeReportInWorker(
+        exportTargetReport,
+        'markdown',
+        true
+      );
+      triggerBlobDownload(blob, 'report.md');
+      onNotify('success', `خلاصه گزارش report.md${exportSuffix} دانلود شد.`);
+    } catch {
+      onNotify('error', 'خطا در ساخت فایل خروجی Markdown رخ داد.');
+    }
   };
 
   const handleCopyMarkdown = async () => {
@@ -489,7 +536,13 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       );
       setCopiedMd(true);
       onNotify('success', `خلاصه Markdown${exportSuffix} کپی شد.`);
-      setTimeout(() => setCopiedMd(false), 1800);
+      if (copyMdTimerRef.current !== null) {
+        window.clearTimeout(copyMdTimerRef.current);
+      }
+      copyMdTimerRef.current = window.setTimeout(() => {
+        setCopiedMd(false);
+        copyMdTimerRef.current = null;
+      }, 1800);
     } catch {
       onNotify('error', 'امکان کپی خودکار در کلیپ‌بورد وجود ندارد.');
     }
@@ -497,13 +550,17 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
 
   const handleDownloadGlobalWordsCsv = async () => {
     if (!exportTargetReport) return;
-    const blob = await serializeReportInWorker(
-      exportTargetReport,
-      'words-csv',
-      true
-    );
-    triggerBlobDownload(blob, 'top_words.csv');
-    onNotify('success', `فایل فراوانی کلمات کل${exportSuffix} دانلود شد.`);
+    try {
+      const blob = await serializeReportInWorker(
+        exportTargetReport,
+        'words-csv',
+        true
+      );
+      triggerBlobDownload(blob, 'top_words.csv');
+      onNotify('success', `فایل فراوانی کلمات کل${exportSuffix} دانلود شد.`);
+    } catch {
+      onNotify('error', 'خطا در ساخت فایل فراوانی کلمات رخ داد.');
+    }
   };
 
   const handleCopyJson = async () => {
@@ -514,7 +571,13 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       );
       setCopiedJson(true);
       onNotify('success', `خروجی JSON${exportSuffix} در کلیپ‌بورد کپی شد.`);
-      setTimeout(() => setCopiedJson(false), 1800);
+      if (copyJsonTimerRef.current !== null) {
+        window.clearTimeout(copyJsonTimerRef.current);
+      }
+      copyJsonTimerRef.current = window.setTimeout(() => {
+        setCopiedJson(false);
+        copyJsonTimerRef.current = null;
+      }, 1800);
     } catch {
       onNotify('error', 'امکان کپی خودکار در کلیپ‌بورد وجود ندارد.');
     }
@@ -763,6 +826,8 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  setFormatFilter(null);
+                  setWordFilter(null);
                   setCheckedPaths(new Set());
                   onClear();
                 }}
@@ -892,6 +957,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             onRestoreHistory(entry);
             setShowHistory(false);
             setSelectedFilePath(null);
+            setFormatFilter(null);
             setWordFilter(null);
             setCheckedPaths(new Set());
             onNotify('info', `گزارش «${entry.folderPath}» بازیابی شد.`);

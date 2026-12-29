@@ -8,19 +8,19 @@ interface KpiSummaryRowProps {
 
 function useAnimatedNumber(target: number, durationMs = 340): number {
   const [display, setDisplay] = useState<number>(target);
-  const prevRef = useRef<number>(target);
+  const currentRef = useRef<number>(target);
 
   useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced || prevRef.current === target) {
-      prevRef.current = target;
+    if (prefersReduced || currentRef.current === target) {
+      currentRef.current = target;
       setDisplay(target);
       return;
     }
 
-    const from = prevRef.current;
+    const from = currentRef.current;
     const diff = target - from;
     const start = performance.now();
     let raf = 0;
@@ -28,11 +28,13 @@ function useAnimatedNumber(target: number, durationMs = 340): number {
     const tick = (now: number) => {
       const progress = Math.min(1, (now - start) / durationMs);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(from + diff * eased);
+      const nextValue = from + diff * eased;
+      currentRef.current = nextValue;
+      setDisplay(nextValue);
       if (progress < 1) {
         raf = requestAnimationFrame(tick);
       } else {
-        prevRef.current = target;
+        currentRef.current = target;
       }
     };
 

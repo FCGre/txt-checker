@@ -8,8 +8,8 @@ $ErrorActionPreference = "Stop"
 Write-Host "Python version:" (python --version) -ForegroundColor Cyan
 
 if ($Target -eq "winui3" -or $Target -eq "desktop" -or $Target -eq "all") {
-    if (-not (Test-Path "..\dist\index.html")) {
-        Write-Host "Building web UI bundle..." -ForegroundColor Cyan
+    if (Get-Command npm -ErrorAction SilentlyContinue) {
+        Write-Host "Building fresh web UI bundle..." -ForegroundColor Cyan
         Push-Location ..
         if (Test-Path "package-lock.json") {
             npm ci
@@ -18,6 +18,10 @@ if ($Target -eq "winui3" -or $Target -eq "desktop" -or $Target -eq "all") {
         }
         npm run build
         Pop-Location
+    } elseif (-not (Test-Path "..\dist\index.html")) {
+        throw "..\dist\index.html not found and npm is not installed."
+    } else {
+        Write-Host "npm not found; reusing existing ..\dist bundle." -ForegroundColor Yellow
     }
 }
 

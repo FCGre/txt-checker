@@ -53,8 +53,13 @@ export function triggerBlobDownload(blob: Blob, fileName: string): void {
   const nativeSave = window.pywebview?.api?.save_text_file;
   if (nativeSave) {
     void blob
-      .text()
-      .then((content) => nativeSave(fileName, content))
+      .arrayBuffer()
+      .then((buf) => {
+        const content = new TextDecoder('utf-8', { ignoreBOM: true }).decode(
+          buf
+        );
+        return nativeSave(fileName, content);
+      })
       .catch(() => {});
     return;
   }
@@ -66,7 +71,7 @@ export function triggerBlobDownload(blob: Blob, fileName: string): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function triggerTextDownload(

@@ -8,8 +8,12 @@ import { useParallelAnalyzer } from './hooks/useParallelAnalyzer';
 export default function App() {
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
-    const saved = window.localStorage.getItem('winui-theme');
-    return saved !== 'light';
+    try {
+      const saved = window.localStorage.getItem('winui-theme');
+      return saved !== 'light';
+    } catch {
+      return true;
+    }
   });
 
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -30,11 +34,19 @@ export default function App() {
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (isDark) {
       root.classList.add('dark');
-      window.localStorage.setItem('winui-theme', 'dark');
+      try {
+        window.localStorage.setItem('winui-theme', 'dark');
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
       themeMeta?.setAttribute('content', '#17191e');
     } else {
       root.classList.remove('dark');
-      window.localStorage.setItem('winui-theme', 'light');
+      try {
+        window.localStorage.setItem('winui-theme', 'light');
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
       themeMeta?.setAttribute('content', '#f3f5f9');
     }
     const setNativeTheme = window.pywebview?.api?.set_window_theme;
@@ -126,7 +138,7 @@ export default function App() {
       </header>
 
       {/* Main content area */}
-      <main className="winui-pane min-w-0 flex-1 border-t border-black/[0.075] px-4 py-5 shadow-[0_-1px_12px_rgba(0,0,0,0.03)] sm:px-6 lg:px-8 lg:py-7 dark:border-white/[0.08]">
+      <main className="winui-pane min-w-0 flex-1 border-t border-black/[0.075] px-4 py-5 sm:px-6 lg:px-8 lg:py-7 dark:border-white/[0.08]">
         <div className="mx-auto max-w-[1280px]">
           <AnalyzerView
             sourceFiles={analyzer.sourceFiles}

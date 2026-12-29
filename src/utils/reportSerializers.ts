@@ -109,10 +109,19 @@ export function serializeReportForPythonJson(
 
 function escapeCsvCell(value: string | number): string {
   const str = String(value);
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+  if (
+    str.includes(',') ||
+    str.includes('"') ||
+    str.includes('\n') ||
+    str.includes('\r')
+  ) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+function escapeMarkdownCell(value: string | number): string {
+  return String(value).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
 /** Generates Excel-compatible UTF-8 CSV (with BOM so Persian renders properly) */
@@ -202,7 +211,7 @@ export function serializeReportToMarkdown(report: AnalysisReport): string {
     `| --- | --- | ---: | ---: | ---: | --- | ---: | ---: |`,
     ...report.files.map(
       (f) =>
-        `| \`${f.file_name}\` | \`.${f.file_type}\` | ${f.line_count} | ${f.word_count} | ${f.unique_word_count ?? 0} | ${f.most_common_word} | ${f.most_common_count} | ${f.duration_ms.toFixed(2)} |`
+        `| \`${escapeMarkdownCell(f.file_name)}\` | \`.${f.file_type}\` | ${f.line_count} | ${f.word_count} | ${f.unique_word_count ?? 0} | ${escapeMarkdownCell(f.most_common_word)} | ${f.most_common_count} | ${f.duration_ms.toFixed(2)} |`
     ),
   ];
 
@@ -215,7 +224,9 @@ export function serializeReportToMarkdown(report: AnalysisReport): string {
       `| ---: | --- | ---: |`,
       ...globalWords
         .slice(0, 15)
-        .map((w, i) => `| ${i + 1} | ${w.word} | ${w.count} |`)
+        .map(
+          (w, i) => `| ${i + 1} | ${escapeMarkdownCell(w.word)} | ${w.count} |`
+        )
     );
   }
 
@@ -303,7 +314,7 @@ export async function serializeReportInWorker(
     return new Blob([out.content], { type: out.mime });
   }
 
-  return new Promise<Blob>((resolve, reject) => {
+  return new Promise<Blob>((resolve) => {
     let worker: Worker | null = null;
     try {
       worker = new Worker(new URL('./export.worker.ts', import.meta.url), {
@@ -321,9 +332,10 @@ export async function serializeReportInWorker(
       worker?.terminate();
       resolve(new Blob([evt.data.content], { type: evt.data.mime }));
     };
-    worker.onerror = (err) => {
+    worker.onerror = () => {
       worker?.terminate();
-      reject(err);
+      const out = serializeByFormat(report, format, pretty);
+      resolve(new Blob([out.content], { type: out.mime }));
     };
     worker.postMessage({ report, format, pretty });
   });

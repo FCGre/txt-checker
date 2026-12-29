@@ -216,11 +216,16 @@ export async function analyzeFilesParallel(
   const canUseWorkers = typeof Worker !== 'undefined';
 
   if (canUseWorkers) {
+    const abortResolvers: Array<() => void> = [];
     const handleAbort = () => {
       for (const worker of activeWorkers) {
         worker.terminate();
       }
       activeWorkers.length = 0;
+      for (const resolveWaiter of abortResolvers) {
+        resolveWaiter();
+      }
+      abortResolvers.length = 0;
     };
     signal?.addEventListener('abort', handleAbort, { once: true });
 
@@ -231,10 +236,29 @@ export async function analyzeFilesParallel(
         const workerId = w + 1;
         workerPromises.push(
           new Promise<void>((resolve) => {
+            let settled = false;
+            const finish = () => {
+              if (!settled) {
+                settled = true;
+                resolve();
+              }
+            };
+
             if (signal?.aborted) {
-              resolve();
+              finish();
               return;
             }
+            abortResolvers.push(finish);
+
+            const finishRemainingOnMainThread = () => {
+              while (nextIndex < files.length && !signal?.aborted) {
+                const idx = nextIndex++;
+                results[idx] = analyzeSingleText(files[idx], workerId, options);
+                completed++;
+                emitProgress();
+              }
+              finish();
+            };
 
             let worker: Worker | null = null;
             try {
@@ -244,27 +268,21 @@ export async function analyzeFilesParallel(
               );
               activeWorkers.push(worker);
             } catch {
-              while (nextIndex < files.length && !signal?.aborted) {
-                const idx = nextIndex++;
-                results[idx] = analyzeSingleText(files[idx], workerId, options);
-                completed++;
-                emitProgress();
-              }
-              resolve();
+              finishRemainingOnMainThread();
               return;
             }
 
             const runNext = () => {
               if (signal?.aborted || nextIndex >= files.length) {
                 worker?.terminate();
-                resolve();
+                finish();
                 return;
               }
               const currentIdx = nextIndex++;
               worker!.onmessage = (evt: MessageEvent<FileResult>) => {
                 if (signal?.aborted) {
                   worker?.terminate();
-                  resolve();
+                  finish();
                   return;
                 }
                 results[currentIdx] = evt.data;
@@ -273,9 +291,9 @@ export async function analyzeFilesParallel(
                 runNext();
               };
               worker!.onerror = () => {
+                worker?.terminate();
                 if (signal?.aborted) {
-                  worker?.terminate();
-                  resolve();
+                  finish();
                   return;
                 }
                 results[currentIdx] = analyzeSingleText(
@@ -285,7 +303,7 @@ export async function analyzeFilesParallel(
                 );
                 completed++;
                 emitProgress();
-                runNext();
+                finishRemainingOnMainThread();
               };
               worker!.postMessage({
                 file: files[currentIdx],
@@ -302,6 +320,7 @@ export async function analyzeFilesParallel(
       await Promise.all(workerPromises);
     } finally {
       signal?.removeEventListener('abort', handleAbort);
+      abortResolvers.length = 0;
       for (const worker of activeWorkers) {
         worker.terminate();
       }

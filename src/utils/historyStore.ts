@@ -49,7 +49,18 @@ export async function listHistoryEntries(): Promise<HistoryEntry[]> {
         items.sort((a, b) => b.savedAt.localeCompare(a.savedAt));
         resolve(items);
       };
-      req.onerror = () => reject(req.error);
+      req.onerror = () => {
+        db.close();
+        reject(req.error);
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
+      tx.onerror = () => {
+        db.close();
+        reject(tx.error);
+      };
       tx.oncomplete = () => db.close();
     });
   } catch {
@@ -95,6 +106,10 @@ export async function saveHistoryEntry(
         db.close();
         resolve();
       };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
       tx.onerror = () => {
         db.close();
         reject(tx.error);
@@ -118,6 +133,10 @@ export async function deleteHistoryEntry(id: string): Promise<void> {
         db.close();
         resolve();
       };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
+      };
       tx.onerror = () => {
         db.close();
         reject(tx.error);
@@ -138,6 +157,10 @@ export async function clearAllHistory(): Promise<void> {
       tx.oncomplete = () => {
         db.close();
         resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error);
       };
       tx.onerror = () => {
         db.close();

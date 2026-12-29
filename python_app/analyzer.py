@@ -153,8 +153,11 @@ def _extract_trs_stats(raw_text: str) -> tuple[list[TrsSpeakerStat], float]:
         end_raw = re.search(
             r'\bendTime\s*=\s*["\']([0-9.]+)["\']', tag, flags=re.IGNORECASE
         )
-        start = float(start_raw.group(1)) if start_raw else 0.0
-        end = float(end_raw.group(1)) if end_raw else 0.0
+        try:
+            start = float(start_raw.group(1)) if start_raw else 0.0
+            end = float(end_raw.group(1)) if end_raw else 0.0
+        except ValueError:
+            start, end = 0.0, 0.0
         duration = end - start if end > start else 0.0
         total_duration += duration
 
@@ -266,7 +269,7 @@ def analyze_file(
     }
 
     lines = raw_text.splitlines()
-    raw_words = re.findall(r"[\w\u0600-\u06FF][\w\u0600-\u06FF\u200c]*", text_for_tokens)
+    raw_words = re.findall(r"\w[\w\u200c]*", text_for_tokens)
     words = []
     total_token_chars = 0
     for raw_token in raw_words:
@@ -437,6 +440,7 @@ def save_report_json(
     report: AnalysisReport, output_path: str = "results.json"
 ) -> Path:
     target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(
         json.dumps(asdict(report), ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -449,6 +453,7 @@ def save_report_csv(
     report: AnalysisReport, output_path: str = "results.csv"
 ) -> Path:
     target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(

@@ -37,7 +37,7 @@ function renderHighlightedText(
 
   let regex: RegExp;
   try {
-    regex = new RegExp(`(${useRegex ? trimmed : escapeRegExp(trimmed)})`, 'gi');
+    regex = new RegExp(useRegex ? trimmed : escapeRegExp(trimmed), 'gi');
   } catch (err) {
     return {
       nodes: content,
@@ -46,25 +46,52 @@ function renderHighlightedText(
     };
   }
 
-  const parts = content.split(regex);
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
   let matchCount = 0;
+  const MAX_HIGHLIGHTS = 2000;
 
-  const nodes = parts.map((part, idx) => {
-    if (idx % 2 === 1 && part.length > 0) {
-      matchCount++;
-      return (
-        <mark
-          key={idx}
-          className="rounded-sm bg-[#FFE082] px-0.5 text-[#1A1A1A] dark:bg-[#4CC2FF]/35 dark:text-[#FFFFFF]"
-        >
-          {part}
-        </mark>
+  let match: RegExpExecArray | null;
+  while (
+    (match = regex.exec(content)) !== null &&
+    matchCount < MAX_HIGHLIGHTS
+  ) {
+    if (match[0].length === 0) {
+      regex.lastIndex += 1;
+      continue;
+    }
+    if (match.index > lastIndex) {
+      nodes.push(
+        <React.Fragment key={`t-${lastIndex}`}>
+          {content.slice(lastIndex, match.index)}
+        </React.Fragment>
       );
     }
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
-  });
+    nodes.push(
+      <mark
+        key={`m-${match.index}`}
+        className="rounded-sm bg-[#FFE082] px-0.5 text-[#1A1A1A] dark:bg-[#4CC2FF]/35 dark:text-[#FFFFFF]"
+      >
+        {match[0]}
+      </mark>
+    );
+    matchCount++;
+    lastIndex = match.index + match[0].length;
+  }
 
-  return { nodes, matchCount, error: null };
+  if (lastIndex < content.length) {
+    nodes.push(
+      <React.Fragment key={`t-${lastIndex}`}>
+        {content.slice(lastIndex)}
+      </React.Fragment>
+    );
+  }
+
+  return {
+    nodes: nodes.length > 0 ? nodes : content,
+    matchCount,
+    error: null,
+  };
 }
 
 export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({

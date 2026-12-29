@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, SlidersHorizontal, X } from 'lucide-react';
 import { AnalysisOptions } from '../../types/analyzer';
+import { normalizePersianText } from '../../utils/analyzerCore';
 
 const MIN_LENGTH_OPTIONS = [1, 2, 3, 4, 5];
 
@@ -27,11 +28,16 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
       .filter(Boolean);
     if (tokens.length === 0) return;
 
-    const existing = new Set(customWords.map((w) => w.toLowerCase()));
+    const normalize = options.normalizePersian !== false;
+    const toKey = (word: string) =>
+      (normalize ? normalizePersianText(word) : word).toLowerCase();
+
+    const existing = new Set(customWords.map(toKey));
     const merged = [...customWords];
     for (const token of tokens) {
-      if (!existing.has(token.toLowerCase()) && merged.length < 100) {
-        existing.add(token.toLowerCase());
+      const key = toKey(token);
+      if (!existing.has(key) && merged.length < 100) {
+        existing.add(key);
         merged.push(token);
       }
     }

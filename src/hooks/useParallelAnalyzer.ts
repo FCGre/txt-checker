@@ -110,7 +110,9 @@ export function useParallelAnalyzer() {
           const saved = await saveHistoryEntry(result);
           if (saved && !controller.signal.aborted) {
             const refreshed = await listHistoryEntries();
-            setHistory(refreshed);
+            if (!controller.signal.aborted) {
+              setHistory(refreshed);
+            }
           }
         }
       } catch (err) {
@@ -155,6 +157,10 @@ export function useParallelAnalyzer() {
       loadedBytes?: number,
       totalBytes?: number
     ) => {
+      if (abortRef.current) {
+        abortRef.current.abort();
+        abortRef.current = null;
+      }
       setIsRunning(true);
       setProgress({
         phase: 'reading',
@@ -252,10 +258,11 @@ export function useParallelAnalyzer() {
     setFolderName(entry.folderPath);
     setIsSampleData(false);
     // Backfill newly introduced fields for older IndexedDB entries
+    const savedOptions = entry.report.options ?? DEFAULT_ANALYSIS_OPTIONS;
     const mergedOptions: AnalysisOptions = {
       ...DEFAULT_ANALYSIS_OPTIONS,
-      ...entry.report.options,
-      customStopWords: entry.report.options.customStopWords ?? [],
+      ...savedOptions,
+      customStopWords: savedOptions.customStopWords ?? [],
     };
     const mergedReport: AnalysisReport = {
       ...entry.report,
@@ -268,6 +275,7 @@ export function useParallelAnalyzer() {
     };
     setOptions(mergedOptions);
     setReport(mergedReport);
+    setProgress(IDLE_PROGRESS);
     setErrorMessage(null);
   }, []);
 

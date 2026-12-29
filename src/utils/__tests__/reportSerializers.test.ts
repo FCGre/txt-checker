@@ -127,4 +127,24 @@ describe('reportSerializers', () => {
     expect(json.options.normalize_persian).toBe(true);
     expect(json.options.json_include_keys).toBe(false);
   });
+
+  it('escapes CR characters in CSV and pipe characters in Markdown tables', () => {
+    const edgeReport: AnalysisReport = {
+      ...sampleReport,
+      top_words_global: [{ word: 'a|b', count: 2 }],
+      files: [
+        {
+          ...sampleReport.files[0],
+          file_name: 'odd|name\r.txt',
+          most_common_word: 'a|b',
+        },
+      ],
+    };
+    const csv = serializeReportToCsv(edgeReport);
+    expect(csv).toContain('"odd|name\r.txt"');
+
+    const md = serializeReportToMarkdown(edgeReport);
+    expect(md).toContain('odd\\|name');
+    expect(md).toContain('| 1 | a\\|b | 2 |');
+  });
 });

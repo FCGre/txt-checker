@@ -176,12 +176,16 @@ def _apply_windows_titlebar_theme(window: Any, is_dark: bool) -> None:
         pass
 
 
-def _read_file_payload(path: Path, base_dir: Path | None) -> dict[str, str]:
+def _read_file_payload(path: Path, base_dir: Path | None) -> dict[str, str] | None:
+    try:
+        content = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
     rel = str(path.relative_to(base_dir)).replace("\\", "/") if base_dir else path.name
     return {
         "name": path.name,
         "relativePath": rel,
-        "content": path.read_text(encoding="utf-8", errors="ignore"),
+        "content": content,
     }
 
 
@@ -192,7 +196,8 @@ def _read_paths_parallel(
         return []
     workers = max(1, min(6, len(paths), (os.cpu_count() or 4)))
     with ThreadPoolExecutor(max_workers=workers) as executor:
-        return list(executor.map(lambda p: _read_file_payload(p, base_dir), paths))
+        items = list(executor.map(lambda p: _read_file_payload(p, base_dir), paths))
+    return [item for item in items if item is not None]
 
 
 class DesktopApi:
@@ -298,7 +303,13 @@ class DesktopApi:
             return {"saved": False, "cancelled": True}
         target_path = Path(target[0] if isinstance(target, (list, tuple)) else target)
         try:
-            target_path.write_text(content, encoding="utf-8")
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            encoding = (
+                "utf-8-sig"
+                if target_path.suffix.lower() == ".csv" and not content.startswith("\ufeff")
+                else "utf-8"
+            )
+            target_path.write_text(content, encoding=encoding)
             return {"saved": True, "cancelled": False, "path": str(target_path)}
         except Exception as exc:
             return {"saved": False, "cancelled": False, "error": str(exc)}
