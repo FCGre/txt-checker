@@ -254,6 +254,56 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     e.target.value = '';
   };
 
+  const applyNativePick = (
+    picked: {
+      folderName: string;
+      files: InputTextFile[];
+      supportedCount: number;
+    } | null
+  ) => {
+    if (!picked) return;
+    if (picked.files.length === 0) {
+      const msg =
+        'هیچ فایل پشتیبانی‌شده‌ای (.txt .json .trs .md .srt .vtt .log یا .csv) پیدا نشد.';
+      setLocalError(msg);
+      onNotify('error', msg);
+      return;
+    }
+    setLocalError(null);
+    setSelectedFilePath(null);
+    setWordFilter(null);
+    setCheckedPaths(new Set());
+    onSelectFiles(picked.files, picked.folderName, false);
+    onNotify(
+      'info',
+      `${picked.files.length} فایل برای تحلیل موازی بارگذاری شد.`
+    );
+  };
+
+  const handleOpenFolder = () => {
+    const pickFolder = window.pywebview?.api?.pick_folder_files;
+    if (pickFolder) {
+      void pickFolder()
+        .then(applyNativePick)
+        .catch(() => folderInputRef.current?.click());
+      return;
+    }
+    folderInputRef.current?.click();
+  };
+
+  const handleOpenFiles = (multiple: boolean) => {
+    const pickFiles = window.pywebview?.api?.pick_files;
+    if (pickFiles) {
+      void pickFiles(multiple)
+        .then(applyNativePick)
+        .catch(() =>
+          (multiple ? filesInputRef : singleFileInputRef).current?.click()
+        );
+      return;
+    }
+    (multiple ? filesInputRef : singleFileInputRef).current?.click();
+  };
+
   const handlePasteAnalyze = (name: string, content: string) => {
     setLocalError(null);
     setSelectedFilePath(null);
@@ -651,7 +701,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
           <div className="grid min-w-0 flex-1 grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center">
             <button
               type="button"
-              onClick={() => folderInputRef.current?.click()}
+              onClick={handleOpenFolder}
               className="winui-btn-accent inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0067C0] sm:w-auto"
             >
               <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -660,7 +710,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
 
             <button
               type="button"
-              onClick={() => singleFileInputRef.current?.click()}
+              onClick={() => handleOpenFiles(false)}
               className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
             >
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -669,7 +719,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
 
             <button
               type="button"
-              onClick={() => filesInputRef.current?.click()}
+              onClick={() => handleOpenFiles(true)}
               className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
             >
               <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />

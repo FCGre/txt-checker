@@ -37,6 +37,10 @@ export default function App() {
       window.localStorage.setItem('winui-theme', 'light');
       themeMeta?.setAttribute('content', '#f3f5f9');
     }
+    const setNativeTheme = window.pywebview?.api?.set_window_theme;
+    if (setNativeTheme) {
+      void setNativeTheme(isDark).catch(() => {});
+    }
   }, [isDark]);
 
   return (

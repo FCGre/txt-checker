@@ -1,10 +1,10 @@
 [project]
 name = "parallel-text-analyzer-winui3"
 version = "1.0.0"
-description = "Parallel text analyzer (.txt, .json, .trs) with WinUI 3 desktop UI"
+description = "Parallel text analyzer (.txt, .json, .trs, .md, .srt, .vtt, .log, .csv) with WebView2 desktop UI"
 requires-python = ">=3.15"
 dependencies = [
-    "win32more>=0.8",
+    "pywebview>=6.2.1",
     "arabic-reshaper>=3.0.0",
     "python-bidi>=0.6.0",
 ]

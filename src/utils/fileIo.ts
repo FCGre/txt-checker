@@ -50,6 +50,15 @@ export async function readFilesWithQueue(
 }
 
 export function triggerBlobDownload(blob: Blob, fileName: string): void {
+  const nativeSave = window.pywebview?.api?.save_text_file;
+  if (nativeSave) {
+    void blob
+      .text()
+      .then((content) => nativeSave(fileName, content))
+      .catch(() => {});
+    return;
+  }
+
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

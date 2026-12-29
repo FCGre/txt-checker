@@ -1,11 +1,28 @@
-"""رابط کاربری WinUI 3 در پایتون ۳.۱۵ با کتابخانه win32more"""
+"""نسخه دسکتاپ تحلیلگر موازی متن (همان رابط دقیق پیش‌نمایش با Microsoft Edge WebView2 و پایتون ۳.۱۵)"""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import io
+import mimetypes
 import os
 from pathlib import Path
 import sys
+import threading
 import traceback
+from typing import Any
+
+from analyzer import SUPPORTED_EXTENSIONS, find_supported_files
+
+# ثبت MIME typeهای وب مدرن تا رجیستری ویندوز باعث خطای بارگذاری ES Module یا فونت‌ها نشود
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("application/javascript", ".mjs")
+mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("font/woff", ".woff")
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def _ensure_stdio() -> None:
@@ -54,39 +71,19 @@ def _write_crash_log(context: str, exc: BaseException) -> Path | None:
         return None
 
 
-def _is_runtime_missing_error(exc: BaseException) -> bool:
-    text = f"{type(exc).__name__}: {exc}".lower()
-    markers = (
-        "windowsappruntime",
-        "windows app runtime",
-        "mddbootstrap",
-        "bootstrap",
-        "microsoft.ui.xaml",
-        "0x80040010",
-        "0x80070490",
-        "0x80670016",
-        "regdb_e_classnotreg",
-        "class not registered",
-        "dll load failed",
-        "winerror 126",
-        "winerror 127",
-    )
-    return any(marker in text for marker in markers)
-
-
 def _show_fatal_error(context: str, exc: BaseException) -> None:
     log_path = _write_crash_log(context, exc)
+    text_lower = f"{type(exc).__name__}: {exc}".lower()
     hint = ""
-    if _is_runtime_missing_error(exc):
+    if any(k in text_lower for k in ("webview2", "edgechromium", "clr", "pythonnet")):
         hint = (
-            "\n\nاحتمالاً پیش‌نیاز Microsoft Windows App Runtime روی سیستم نصب نیست "
-            "یا با این نسخه سازگار نیست.\n"
+            "\n\nممکن است پیش‌نیاز Microsoft Edge WebView2 Runtime نصب نباشد.\n"
             "برای نصب، در Terminal دستور زیر را اجرا کنید:\n"
-            "winget install Microsoft.WindowsAppRuntime.1.8"
+            "winget install Microsoft.EdgeWebView2Runtime"
         )
     log_line = f"\n\nگزارش کامل در فایل زیر ذخیره شد:\n{log_path}" if log_path else ""
     message = (
-        f"اجرای نسخه گرافیکی WinUI 3 با خطا مواجه شد ({context}).\n\n"
+        f"اجرای نسخه دسکتاپ با خطا مواجه شد ({context}).\n\n"
         f"{type(exc).__name__}: {exc}"
         f"{hint}"
         f"{log_line}"
@@ -96,7 +93,6 @@ def _show_fatal_error(context: str, exc: BaseException) -> None:
         try:
             import ctypes
 
-            # MB_OK (0x0) | MB_ICONERROR (0x10) | MB_RIGHT (0x80000) | MB_RTLREADING (0x100000)
             ctypes.windll.user32.MessageBoxW(
                 None,
                 message,
@@ -109,147 +105,241 @@ def _show_fatal_error(context: str, exc: BaseException) -> None:
     sys.stderr.write(message + "\n")
 
 
-def resource_path(file_name: str) -> Path:
-    # در فایل اجرایی ساخته‌شده با PyInstaller، فایل‌های همراه داخل _MEIPASS استخراج می‌شوند
-    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-    return base / file_name
+def resolve_dist_dir() -> Path:
+    """یافتن پوشه بیلد شده رابط وب (dist/) در حالت توسعه و داخل فایل .exe."""
+    candidates: list[Path] = []
+    if hasattr(sys, "_MEIPASS"):
+        candidates.append(Path(sys._MEIPASS) / "dist")
+    here = Path(__file__).resolve().parent
+    candidates.append(here / "dist")
+    candidates.append(here.parent / "dist")
 
-
-def _run_gui() -> None:
-    from win32more.Microsoft.UI.Xaml import (
-        FrameworkElement,
-        TextWrapping,
-        Window,
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate
+    raise FileNotFoundError(
+        "پوشه رابط کاربری (dist/index.html) پیدا نشد. "
+        "ابتدا در پوشه اصلی پروژه دستور npm run build را اجرا کنید."
     )
-    from win32more.Microsoft.UI.Xaml.Controls import (
-        Button,
-        ListView,
-        TextBlock,
-        TextBox,
-        XamlControlsResources,
-    )
-    from win32more.Microsoft.UI.Xaml.Markup import XamlReader
-    from win32more.Microsoft.UI.Xaml.Media import MicaBackdrop
-    from win32more.winui3 import XamlApplication
 
-    from analyzer import AnalysisReport, analyze_folder, save_report_json
 
-    class TextAnalyzerApp(XamlApplication):
-        def __init__(self) -> None:
-            super().__init__()
-            self.last_report: AnalysisReport | None = None
+class _QuietSpaHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:
+        return
 
-        def _ensure_control_resources(self) -> None:
-            try:
-                merged = self.Resources.MergedDictionaries
-                if merged.Size == 0:
-                    merged.Append(XamlControlsResources())
-            except Exception:
-                # در برخی نسخه‌های win32more، XamlApplication خودش منابع پایه را بارگذاری می‌کند
-                pass
+    def end_headers(self) -> None:
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 
-        def _require_control(self, root_fe, name: str, control_type):
-            element = root_fe.FindName(name)
-            if element is None:
-                raise RuntimeError(f"کنترل '{name}' در فایل MainPage.xaml پیدا نشد.")
-            return element.as_(control_type)
 
-        def OnLaunched(self, args) -> None:
-            try:
-                self._ensure_control_resources()
+def _start_local_server(dist_dir: Path) -> tuple[ThreadingHTTPServer, str]:
+    handler = partial(_QuietSpaHandler, directory=str(dist_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, f"http://127.0.0.1:{port}/index.html"
 
-                # ساخت پنجره اصلی WinUI 3 با پس‌زمینه Mica (با fallback امن)
-                self.window = Window()
-                self.window.Title = "تحلیلگر موازی فایل‌های متنی"
-                try:
-                    self.window.SystemBackdrop = MicaBackdrop()
-                except Exception:
-                    pass
 
-                # بارگذاری رابط کاربری از فایل MainPage.xaml (سازگار با اجرای عادی و .exe)
-                xaml_path = resource_path("MainPage.xaml")
-                if not xaml_path.exists():
-                    raise FileNotFoundError(f"فایل رابط کاربری پیدا نشد: {xaml_path}")
-                xaml_text = xaml_path.read_text(encoding="utf-8")
-                root_obj = XamlReader.Load(xaml_text)
-                self.window.Content = root_obj
+def _apply_windows_titlebar_theme(window: Any, is_dark: bool) -> None:
+    """هم‌رنگ‌سازی نوار عنوان بومی ویندوز ۱۱ با تم تاریک/روشن داخل برنامه."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
 
-                # تبدیل صریح IInspectable به FrameworkElement پیش از FindName
-                root_fe = root_obj.as_(FrameworkElement)
+        hwnd = None
+        native = getattr(window, "native", None)
+        if native is not None and hasattr(native, "Handle"):
+            hwnd = int(native.Handle.ToInt64())
+        if not hwnd:
+            return
 
-                # پیدا کردن کنترل‌های صفحه
-                self.folder_box = self._require_control(root_fe, "FolderBox", TextBox)
-                self.analyze_btn = self._require_control(root_fe, "AnalyzeButton", Button)
-                self.save_btn = self._require_control(root_fe, "SaveJsonButton", Button)
-                self.summary_text = self._require_control(root_fe, "SummaryText", TextBlock)
-                self.results_list = self._require_control(root_fe, "ResultsList", ListView)
+        dwmapi = ctypes.windll.dwmapi
+        dark_value = ctypes.c_int(1 if is_dark else 0)
+        # DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 20, ctypes.byref(dark_value), ctypes.sizeof(dark_value)
+        )
+        # COLORREF به‌صورت 0x00BBGGRR: #17191e (تاریک) / #ebf0f6 (روشن)
+        caption_color = ctypes.c_uint(0x001E1917 if is_dark else 0x00F6F0EB)
+        # DWMWA_CAPTION_COLOR = 35 (Windows 11)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 35, ctypes.byref(caption_color), ctypes.sizeof(caption_color)
+        )
+        text_color = ctypes.c_uint(0x00F5F5F5 if is_dark else 0x001A1A1A)
+        # DWMWA_TEXT_COLOR = 36 (Windows 11)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 36, ctypes.byref(text_color), ctypes.sizeof(text_color)
+        )
+    except Exception:
+        pass
 
-                # اتصال رویداد کلیک دکمه‌ها
-                self.analyze_btn.add_Click(self.on_analyze_click)
-                self.save_btn.add_Click(self.on_save_click)
 
-                self.window.Activate()
-            except Exception as exc:
-                _show_fatal_error("OnLaunched", exc)
-                raise
+def _read_file_payload(path: Path, base_dir: Path | None) -> dict[str, str]:
+    rel = str(path.relative_to(base_dir)).replace("\\", "/") if base_dir else path.name
+    return {
+        "name": path.name,
+        "relativePath": rel,
+        "content": path.read_text(encoding="utf-8", errors="ignore"),
+    }
 
-        def on_analyze_click(self, sender, args) -> None:
-            folder = (self.folder_box.Text or "").strip().strip('"')
-            if not folder:
-                self.summary_text.Text = "لطفاً مسیر یک پوشه معتبر وارد کنید."
-                return
 
-            try:
-                report = analyze_folder(folder)  # انتخاب هوشمند خودکار تعداد نخ‌ها
-            except Exception as exc:
-                self.summary_text.Text = f"خطا در تحلیل پوشه: {exc}"
-                return
+def _read_paths_parallel(
+    paths: list[Path], base_dir: Path | None
+) -> list[dict[str, str]]:
+    if not paths:
+        return []
+    workers = max(1, min(6, len(paths), (os.cpu_count() or 4)))
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        return list(executor.map(lambda p: _read_file_payload(p, base_dir), paths))
 
-            self.last_report = report
-            self.save_btn.IsEnabled = True
-            self.summary_text.Text = (
-                f"فایل‌ها: {report.total_files}  ·  "
-                f"خطوط: {report.total_lines}  ·  "
-                f"کلمات: {report.total_words}  ·  "
-                f"زمان اجرا: {report.execution_time_ms} ms"
-            )
 
-            # افزودن TextBlock واقعی برای جلوگیری از خطای boxing رشته در ListView
-            self.results_list.Items.Clear()
-            for item in report.files:
-                row_text = (
-                    f"{item.file_name}  —  "
-                    f"{item.line_count} خط  |  "
-                    f"{item.word_count} کلمه  |  "
-                    f"پرتکرار: {item.most_common_word} ({item.most_common_count})"
-                )
-                row_block = TextBlock()
-                row_block.Text = row_text
-                row_block.TextWrapping = TextWrapping.Wrap
-                self.results_list.Items.Append(row_block)
+class DesktopApi:
+    """پل ارتباطی امن بین رابط وب دقیق و قابلیت‌های بومی ویندوز در پایتون ۳.۱۵."""
 
-        def on_save_click(self, sender, args) -> None:
-            if not self.last_report:
-                return
-            try:
-                folder_target = Path(self.last_report.folder_path)
-                output_target = (
-                    folder_target / "results.json"
-                    if folder_target.is_dir()
-                    else Path("results.json")
-                )
-                output_file = save_report_json(self.last_report, str(output_target))
-                self.summary_text.Text = f"فایل JSON ذخیره شد: {output_file}"
-            except Exception as exc:
-                self.summary_text.Text = f"خطا در ذخیره JSON: {exc}"
+    def __init__(self) -> None:
+        self._window: Any = None
 
-    XamlApplication.Start(TextAnalyzerApp)
+    def attach_window(self, window: Any) -> None:
+        self._window = window
+
+    def set_window_theme(self, is_dark: bool) -> bool:
+        if self._window is None:
+            return False
+        _apply_windows_titlebar_theme(self._window, bool(is_dark))
+        return True
+
+    def pick_folder_files(self) -> dict[str, Any] | None:
+        import webview
+
+        if self._window is None:
+            return None
+        dialog_type = (
+            webview.FileDialog.FOLDER
+            if hasattr(webview, "FileDialog")
+            else webview.FOLDER_DIALOG
+        )
+        selected = self._window.create_file_dialog(dialog_type)
+        if not selected:
+            return None
+        folder_path = Path(selected[0] if isinstance(selected, (list, tuple)) else selected)
+        if not folder_path.is_dir():
+            return None
+
+        target_files = find_supported_files(str(folder_path))
+        payloads = _read_paths_parallel(target_files, folder_path)
+        return {
+            "folderName": folder_path.name or str(folder_path),
+            "files": payloads,
+            "supportedCount": len(payloads),
+        }
+
+    def pick_files(self, multiple: bool = True) -> dict[str, Any] | None:
+        import webview
+
+        if self._window is None:
+            return None
+        dialog_type = (
+            webview.FileDialog.OPEN
+            if hasattr(webview, "FileDialog")
+            else webview.OPEN_DIALOG
+        )
+        patterns = ";".join(f"*{ext}" for ext in sorted(SUPPORTED_EXTENSIONS))
+        selected = self._window.create_file_dialog(
+            dialog_type,
+            allow_multiple=bool(multiple),
+            file_types=(
+                f"Text & Data Files ({patterns})",
+                "All files (*.*)",
+            ),
+        )
+        if not selected:
+            return None
+        raw_list = list(selected) if isinstance(selected, (list, tuple)) else [selected]
+        paths = [
+            Path(p)
+            for p in raw_list
+            if Path(p).is_file() and Path(p).suffix.lower() in SUPPORTED_EXTENSIONS
+        ]
+        if not paths:
+            return {"folderName": "", "files": [], "supportedCount": 0}
+
+        payloads = _read_paths_parallel(paths, None)
+        label = paths[0].name if len(paths) == 1 else f"انتخاب دستی ({len(paths)} فایل)"
+        return {
+            "folderName": label,
+            "files": payloads,
+            "supportedCount": len(payloads),
+        }
+
+    def save_text_file(self, default_name: str, content: str) -> dict[str, Any]:
+        import webview
+
+        if self._window is None:
+            return {"saved": False, "cancelled": True}
+        dialog_type = (
+            webview.FileDialog.SAVE
+            if hasattr(webview, "FileDialog")
+            else webview.SAVE_DIALOG
+        )
+        ext = Path(default_name).suffix.lower().lstrip(".")
+        file_types = (
+            (f"{ext.upper()} Files (*.{ext})", "All files (*.*)")
+            if ext
+            else ("All files (*.*)",)
+        )
+        target = self._window.create_file_dialog(
+            dialog_type,
+            save_filename=default_name,
+            file_types=file_types,
+        )
+        if not target:
+            return {"saved": False, "cancelled": True}
+        target_path = Path(target[0] if isinstance(target, (list, tuple)) else target)
+        try:
+            target_path.write_text(content, encoding="utf-8")
+            return {"saved": True, "cancelled": False, "path": str(target_path)}
+        except Exception as exc:
+            return {"saved": False, "cancelled": False, "error": str(exc)}
+
+
+def _run_desktop() -> None:
+    import webview
+
+    dist_dir = resolve_dist_dir()
+    server, url = _start_local_server(dist_dir)
+    api = DesktopApi()
+
+    try:
+        window = webview.create_window(
+            "تحلیلگر موازی متن",
+            url=url,
+            js_api=api,
+            width=1360,
+            height=860,
+            min_size=(840, 600),
+            background_color="#17191e",
+            text_select=True,
+        )
+        api.attach_window(window)
+
+        def _on_shown() -> None:
+            _apply_windows_titlebar_theme(window, is_dark=True)
+
+        window.events.shown += _on_shown
+
+        gui_backend = "edgechromium" if sys.platform == "win32" else None
+        webview.start(gui=gui_backend, debug=False)
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def main() -> int:
     _ensure_stdio()
     try:
-        _run_gui()
+        _run_desktop()
         return 0
     except Exception as exc:
         _show_fatal_error("Startup", exc)

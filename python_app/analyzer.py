@@ -1,4 +1,4 @@
-"""هسته تحلیل موازی فایل‌های متنی (.txt, .json, .trs) — Python 3.15"""
+"""هسته تحلیل موازی فایل‌های متنی (.txt, .json, .trs, .md, .srt, .vtt, .log, .csv) — Python 3.15"""
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -57,6 +57,11 @@ class FileResult:
     top_words: list[WordCount] = field(default_factory=list)
     trs_speakers: list[TrsSpeakerStat] = field(default_factory=list)
     trs_duration_sec: float = 0.0
+    size_bytes: int = 0
+    char_count: int = 0
+    unique_word_count: int = 0
+    avg_word_length: float = 0.0
+    lexical_diversity_pct: float = 0.0
 
 
 # ۳) مدل داده برای گزارش نهایی کل پوشه
@@ -70,9 +75,14 @@ class AnalysisReport:
     execution_time_ms: float
     files: list[FileResult]
     top_words_global: list[WordCount] = field(default_factory=list)
+    total_bytes: int = 0
+    total_chars: int = 0
+    total_unique_words: int = 0
+    avg_word_length: float = 0.0
+    lexical_diversity_pct: float = 0.0
 
 
-SUPPORTED_EXTENSIONS = {".txt", ".json", ".trs"}
+SUPPORTED_EXTENSIONS = {".txt", ".json", ".trs", ".md", ".srt", ".vtt", ".log", ".csv"}
 
 _PERSIAN_DIGIT_MAP = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _ARABIC_CHAR_MAP = str.maketrans({
@@ -92,7 +102,7 @@ def normalize_persian_text(text: str) -> str:
     return text.translate(_ARABIC_CHAR_MAP).translate(_PERSIAN_DIGIT_MAP)
 
 
-# ۴) پیدا کردن تمام فایل‌های پشتیبانی‌شده (.txt، .json، .trs)
+# ۴) پیدا کردن تمام فایل‌های پشتیبانی‌شده
 def find_supported_files(folder_path: str) -> list[Path]:
     folder = Path(folder_path)
     if folder.is_file():
@@ -190,6 +200,35 @@ def _extract_readable_text(
             for line in html.unescape(cleaned).splitlines()
             if line.strip()
         )
+    if ext in {".srt", ".vtt"}:
+        cleaned = re.sub(r"^\uFEFF?WEBVTT[^\n]*\n", "", raw_text, flags=re.IGNORECASE)
+        cleaned = re.sub(r"^NOTE[\s\S]*?(?=\n\s*\n|$)", "", cleaned, flags=re.MULTILINE)
+        cleaned = re.sub(r"^\d+\s*$", "", cleaned, flags=re.MULTILINE)
+        cleaned = re.sub(
+            r"^\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}\s*-->\s*\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}.*$",
+            "",
+            cleaned,
+            flags=re.MULTILINE,
+        )
+        cleaned = re.sub(r"<[^>]+>", "", cleaned)
+        return "\n".join(line.strip() for line in cleaned.splitlines() if line.strip())
+    if ext == ".md":
+        cleaned = re.sub(
+            r"```[\s\S]*?```",
+            lambda m: re.sub(r"```$", "", re.sub(r"^```[^\n]*\n?", "", m.group(0))),
+            raw_text,
+        )
+        cleaned = re.sub(r"!\[([^\]]*)\]\([^)]+\)", r"\1", cleaned)
+        cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
+        cleaned = re.sub(r"^#{1,6}\s+", "", cleaned, flags=re.MULTILINE)
+        return re.sub(r"[`*_~>]", "", cleaned)
+    if ext == ".csv":
+        cleaned = raw_text.lstrip("\uFEFF")
+        return "\n".join(
+            line.replace(",", " ").replace('"', "").strip()
+            for line in cleaned.splitlines()
+            if line.strip()
+        )
     return raw_text
 
 
@@ -201,7 +240,7 @@ STOP_WORDS = {
 }
 
 
-# ۶) تحلیل یک فایل: تعداد خطوط، کلمات و پرتکرارترین کلمه
+# ۶) تحلیل یک فایل: تعداد خطوط، کلمات، تنوع واژگانی و پرتکرارترین کلمه
 def analyze_file(
     file_path: Path,
     base_folder: Path,
@@ -213,6 +252,8 @@ def analyze_file(
     custom_stop_words: list[str] | None = None,
 ) -> FileResult:
     raw_text = file_path.read_text(encoding="utf-8", errors="ignore")
+    size_bytes = len(raw_text.encode("utf-8"))
+    char_count = len(raw_text)
     ext = file_path.suffix.lower()
     readable_base = _extract_readable_text(raw_text, ext, json_include_keys)
     readable_text = (
@@ -229,6 +270,7 @@ def analyze_file(
     lines = raw_text.splitlines()
     raw_words = re.findall(r"[\w\u0600-\u06FF][\w\u0600-\u06FF\u200c]*", text_for_tokens)
     words = []
+    total_token_chars = 0
     for raw_token in raw_words:
         token = raw_token.rstrip("\u200c")
         if len(token) < min_word_length:
@@ -239,8 +281,13 @@ def analyze_file(
         if ignore_stop_words and lower_token in STOP_WORDS:
             continue
         words.append(token)
+        total_token_chars += len(token)
 
     counter = Counter(words)
+    unique_count = len(counter)
+    avg_len = round(total_token_chars / len(words), 2) if words else 0.0
+    ttr_pct = round((unique_count / len(words)) * 100, 1) if words else 0.0
+
     if counter:
         top_word, top_count = counter.most_common(1)[0]
     else:
@@ -267,6 +314,11 @@ def analyze_file(
         top_words=[WordCount(word=w, count=c) for w, c in counter.most_common(50)],
         trs_speakers=trs_speakers,
         trs_duration_sec=trs_duration,
+        size_bytes=size_bytes,
+        char_count=char_count,
+        unique_word_count=unique_count,
+        avg_word_length=avg_len,
+        lexical_diversity_pct=ttr_pct,
     )
 
 
@@ -347,21 +399,38 @@ def analyze_folder(
     )
 
     global_counter: Counter[str] = Counter()
+    weighted_len_sum = 0.0
     for item in results:
+        weighted_len_sum += item.avg_word_length * item.word_count
         for wc in item.top_words:
             global_counter[wc.word] += wc.count
+
+    total_words = sum(item.word_count for item in results)
+    total_unique = max(
+        len(global_counter),
+        max((item.unique_word_count for item in results), default=0),
+    )
+    avg_len = round(weighted_len_sum / total_words, 2) if total_words else 0.0
+    ttr_pct = (
+        round(min(1.0, total_unique / total_words) * 100, 1) if total_words else 0.0
+    )
 
     return AnalysisReport(
         folder_path=str(base_folder.resolve()),
         total_files=len(results),
         total_lines=sum(item.line_count for item in results),
-        total_words=sum(item.word_count for item in results),
+        total_words=total_words,
         max_workers=selected_workers,
         execution_time_ms=elapsed_ms,
         files=results,
         top_words_global=[
             WordCount(word=w, count=c) for w, c in global_counter.most_common(30)
         ],
+        total_bytes=sum(item.size_bytes for item in results),
+        total_chars=sum(item.char_count for item in results),
+        total_unique_words=total_unique,
+        avg_word_length=avg_len,
+        lexical_diversity_pct=ttr_pct,
     )
 
 
@@ -389,8 +458,13 @@ def save_report_csv(
                 "file_name",
                 "relative_path",
                 "file_type",
+                "size_bytes",
                 "line_count",
+                "char_count",
                 "word_count",
+                "unique_word_count",
+                "avg_word_length",
+                "lexical_diversity_pct",
                 "most_common_word",
                 "most_common_count",
             ]
@@ -401,8 +475,13 @@ def save_report_csv(
                     item.file_name,
                     item.relative_path,
                     item.file_type,
+                    item.size_bytes,
                     item.line_count,
+                    item.char_count,
                     item.word_count,
+                    item.unique_word_count,
+                    item.avg_word_length,
+                    item.lexical_diversity_pct,
                     item.most_common_word,
                     item.most_common_count,
                 ]

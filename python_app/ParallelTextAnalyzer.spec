@@ -1,31 +1,36 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_all, copy_metadata
+from pathlib import Path
+from PyInstaller.utils.hooks import collect_all
 
-datas = [("MainPage.xaml", ".")]
+spec_dir = Path(SPECPATH).resolve()
+dist_candidates = [spec_dir / "dist_web", spec_dir.parent / "dist"]
+web_dist = next((p for p in dist_candidates if (p / "index.html").is_file()), None)
+if web_dist is None:
+    raise FileNotFoundError(
+        "Built web UI (../dist/index.html) not found. Run 'npm run build' in repo root first."
+    )
+
+datas = [(str(web_dist), "dist")]
 binaries = []
 hiddenimports = [
     "analyzer",
-    "win32more",
-    "win32more.winui3",
-    "win32more.Microsoft.UI.Xaml",
-    "win32more.Microsoft.UI.Xaml.Controls",
-    "win32more.Microsoft.UI.Xaml.Markup",
-    "win32more.Microsoft.UI.Xaml.Media",
+    "clr",
+    "webview.platforms.edgechromium",
+    "webview.platforms.winforms",
 ]
 
-w_datas, w_binaries, w_hidden = collect_all("win32more")
-datas += w_datas
-binaries += w_binaries
-hiddenimports += w_hidden
-
-try:
-    datas += copy_metadata("win32more")
-except Exception:
-    pass
+for pkg in ("webview", "pythonnet", "clr_loader"):
+    try:
+        p_datas, p_binaries, p_hidden = collect_all(pkg)
+        datas += p_datas
+        binaries += p_binaries
+        hiddenimports += p_hidden
+    except Exception:
+        pass
 
 a = Analysis(
     ["app_winui3.py"],
-    pathex=[],
+    pathex=[str(spec_dir)],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

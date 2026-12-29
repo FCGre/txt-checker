@@ -112,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     _configure_windows_console_utf8()
 
     parser = argparse.ArgumentParser(
-        description="تحلیلگر موازی فایل‌های متنی (.txt, .json, .trs)"
+        description="تحلیلگر موازی فایل‌های متنی (.txt, .json, .trs, .md, .srt, .vtt, .log, .csv)"
     )
     parser.add_argument("folder", nargs="?", help="مسیر پوشه یا فایل")
     parser.add_argument(
@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         folder = args.folder.strip().strip('"')
     else:
         _print_fa(
-            "مسیر پوشه یا فایل‌های .txt و .json و .trs را وارد کنید: ",
+            "مسیر پوشه یا فایل (.txt .json .trs .md .srt .vtt .log .csv) را وارد کنید: ",
             use_bidi,
             end="",
             flush=True,
@@ -180,6 +180,10 @@ def main(argv: list[str] | None = None) -> int:
     _print_fa(f"[OK] تعداد فایل‌ها: {report.total_files}", use_bidi)
     _print_fa(f"[*] مجموع خطوط: {report.total_lines}", use_bidi)
     _print_fa(f"[*] مجموع کلمات: {report.total_words}", use_bidi)
+    _print_fa(
+        f"[*] کلمات یکتا: {report.total_unique_words} ({report.lexical_diversity_pct}% تنوع)",
+        use_bidi,
+    )
     _print_fa(f"[*] تعداد نخ‌ها: {report.max_workers}", use_bidi)
     _print_fa(f"[*] زمان کل: {report.execution_time_ms} میلی‌ثانیه", use_bidi)
     print()

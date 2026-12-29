@@ -1,11 +1,21 @@
 param(
-    [ValidateSet("winui3", "cli", "all")]
+    [ValidateSet("winui3", "desktop", "cli", "all")]
     [string]$Target = "all"
 )
 
 $ErrorActionPreference = "Stop"
 
 Write-Host "Python version:" (python --version) -ForegroundColor Cyan
+
+if ($Target -eq "winui3" -or $Target -eq "desktop" -or $Target -eq "all") {
+    if (-not (Test-Path "..\dist\index.html")) {
+        Write-Host "Building web UI bundle..." -ForegroundColor Cyan
+        Push-Location ..
+        npm ci
+        npm run build
+        Pop-Location
+    }
+}
 
 if (-not (Test-Path ".venv")) {
     python -m venv .venv
@@ -15,8 +25,8 @@ if (-not (Test-Path ".venv")) {
 python -m pip install --upgrade pip | Out-Null
 pip install -r requirements.txt
 
-if ($Target -eq "winui3" -or $Target -eq "all") {
-    Write-Host "Building WinUI 3 executable..." -ForegroundColor Green
+if ($Target -eq "winui3" -or $Target -eq "desktop" -or $Target -eq "all") {
+    Write-Host "Building desktop executable..." -ForegroundColor Green
     pyinstaller --noconfirm --clean ParallelTextAnalyzer.spec
 }
 
