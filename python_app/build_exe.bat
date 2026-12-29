@@ -20,7 +20,11 @@ if not exist "..\dist\index.html" (
         exit /b 1
     )
     pushd ..
-    call npm ci
+    if exist "package-lock.json" (
+        call npm ci
+    ) else (
+        call npm install --no-audit --no-fund
+    )
     call npm run build
     popd
 )

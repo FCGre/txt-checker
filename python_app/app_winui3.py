@@ -1,16 +1,16 @@
-"""نسخه دسکتاپ تحلیلگر موازی متن (همان رابط دقیق پیش‌نمایش با Microsoft Edge WebView2 و پایتون ۳.۱۵)"""
+"""نسخه دسکتاپ تحلیلگر موازی متن (Microsoft Edge WebView2 و پایتون ۳.۱۵)"""
 
+import io
+import mimetypes
+import os
+import sys
+import threading
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-import io
-import mimetypes
-import os
 from pathlib import Path
-import sys
-import threading
-import traceback
 from typing import Any
 
 from analyzer import SUPPORTED_EXTENSIONS, find_supported_files

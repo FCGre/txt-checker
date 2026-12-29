@@ -11,7 +11,11 @@ if ($Target -eq "winui3" -or $Target -eq "desktop" -or $Target -eq "all") {
     if (-not (Test-Path "..\dist\index.html")) {
         Write-Host "Building web UI bundle..." -ForegroundColor Cyan
         Push-Location ..
-        npm ci
+        if (Test-Path "package-lock.json") {
+            npm ci
+        } else {
+            npm install --no-audit --no-fund
+        }
         npm run build
         Pop-Location
     }

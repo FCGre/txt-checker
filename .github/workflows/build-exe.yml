@@ -20,11 +20,15 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Build web UI bundle
+        shell: pwsh
         run: |
-          npm ci
+          if (Test-Path package-lock.json) {
+            npm ci
+          } else {
+            npm install --no-audit --no-fund
+          }
           npm run build
 
       - name: Set up Python 3.15

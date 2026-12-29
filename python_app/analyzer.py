@@ -1,24 +1,22 @@
 """هسته تحلیل موازی فایل‌های متنی (.txt, .json, .trs, .md, .srt, .vtt, .log, .csv) — Python 3.15"""
 
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass, field
-from functools import wraps
-import html
-from pathlib import Path
 import csv
+import html
 import json
 import os
 import re
 import sys
 import time
-from typing import Callable, TypeVar
-
-T = TypeVar("T")
+from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass, field
+from functools import wraps
+from pathlib import Path
 
 
 # ۱) دکوراتور زمان‌سنج: زمان اجرای هر تابعی را حساب و چاپ می‌کند
-def measure_time(func: Callable[..., T]) -> Callable[..., tuple[T, float]]:
+def measure_time[T](func: Callable[..., T]) -> Callable[..., tuple[T, float]]:
     @wraps(func)
     def wrapper(*args, **kwargs) -> tuple[T, float]:
         start = time.perf_counter()

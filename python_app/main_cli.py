@@ -1,10 +1,10 @@
 """اجرای کنسولی در ترمینال با پشتیبانی کامل از شکل‌دهی و راست‌به‌چپ فارسی"""
 
 import argparse
-from contextlib import redirect_stdout
 import io
 import sys
-from typing import Callable
+from collections.abc import Callable
+from contextlib import redirect_stdout
 
 from analyzer import analyze_folder, save_report_json
 
