@@ -1,12 +1,27 @@
 import { InputTextFile } from '../types/analyzer';
 
-/** Reads browser File objects using bounded concurrency to avoid RAM spikes on large folders */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(kb >= 100 ? 0 : 1)} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(mb >= 100 ? 0 : 2)} MB`;
+}
+
+/** Reads browser File objects using bounded concurrency with byte-level progress tracking */
 export async function readFilesWithQueue(
   files: File[],
   concurrency = 6,
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (
+    done: number,
+    total: number,
+    loadedBytes: number,
+    totalBytes: number
+  ) => void
 ): Promise<InputTextFile[]> {
   const results: InputTextFile[] = Array.from({ length: files.length });
+  const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+  let loadedBytes = 0;
   let nextIndex = 0;
   let completed = 0;
 
@@ -25,7 +40,8 @@ export async function readFilesWithQueue(
         content,
       };
       completed++;
-      onProgress?.(completed, files.length);
+      loadedBytes += file.size;
+      onProgress?.(completed, files.length, loadedBytes, totalBytes);
     }
   });
 

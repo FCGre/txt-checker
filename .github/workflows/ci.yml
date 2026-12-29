@@ -25,10 +25,11 @@ jobs:
       - name: TypeScript type check
         run: npm run lint
 
-      - name: Code lint (Oxlint + ESLint)
+      - name: Code lint (Oxlint + ESLint + Prettier)
         run: |
           npm run lint:code
           npm run eslint
+          npm run format:check
 
       - name: Unit tests (Vitest)
         run: npm test

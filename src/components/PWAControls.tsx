@@ -74,7 +74,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         type="button"
         onClick={() => void install()}
-        className="winui-btn-accent inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium"
+        className="winui-btn-accent inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap"
       >
         <Download className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="hidden sm:inline">نصب برنامه</span>
@@ -89,7 +89,7 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium"
+          className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap"
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
           <span>نصب</span>

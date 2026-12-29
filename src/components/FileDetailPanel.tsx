@@ -8,13 +8,13 @@ import {
   X,
 } from 'lucide-react';
 import { FileResult } from '../types/analyzer';
-import { triggerTextDownload } from '../utils/fileIo';
+import { formatBytes, triggerTextDownload } from '../utils/fileIo';
 import {
   serializeSingleFileCsv,
   serializeSingleFileJson,
 } from '../utils/reportSerializers';
 
-type DetailTab = 'counter' | 'preview' | 'dataclass';
+type DetailTab = 'counter' | 'preview' | 'details';
 
 interface FileDetailPanelProps {
   file: FileResult;
@@ -27,19 +27,30 @@ function escapeRegExp(text: string): string {
 
 function renderHighlightedText(
   content: string,
-  query: string
-): { nodes: React.ReactNode; matchCount: number } {
+  query: string,
+  useRegex: boolean
+): { nodes: React.ReactNode; matchCount: number; error: string | null } {
   const trimmed = query.trim();
   if (!trimmed) {
-    return { nodes: content, matchCount: 0 };
+    return { nodes: content, matchCount: 0, error: null };
   }
 
-  const regex = new RegExp(`(${escapeRegExp(trimmed)})`, 'gi');
+  let regex: RegExp;
+  try {
+    regex = new RegExp(`(${useRegex ? trimmed : escapeRegExp(trimmed)})`, 'gi');
+  } catch (err) {
+    return {
+      nodes: content,
+      matchCount: 0,
+      error: err instanceof Error ? err.message : 'Regex نامعتبر',
+    };
+  }
+
   const parts = content.split(regex);
   let matchCount = 0;
 
   const nodes = parts.map((part, idx) => {
-    if (idx % 2 === 1) {
+    if (idx % 2 === 1 && part.length > 0) {
       matchCount++;
       return (
         <mark
@@ -53,7 +64,7 @@ function renderHighlightedText(
     return <React.Fragment key={idx}>{part}</React.Fragment>;
   });
 
-  return { nodes, matchCount };
+  return { nodes, matchCount, error: null };
 }
 
 export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
@@ -61,8 +72,11 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
   onNotify,
 }) => {
   const [detailTab, setDetailTab] = useState<DetailTab>('counter');
-  const [previewMode, setPreviewMode] = useState<'readable' | 'raw'>('readable');
+  const [previewMode, setPreviewMode] = useState<'readable' | 'raw'>(
+    'readable'
+  );
   const [previewSearch, setPreviewSearch] = useState('');
+  const [previewRegex, setPreviewRegex] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
   const deferredPreviewSearch = useDeferredValue(previewSearch);
@@ -79,9 +93,14 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
   const previewText =
     previewMode === 'raw' ? file.raw_preview : file.readable_preview;
 
-  const { nodes: highlightedNodes, matchCount } = useMemo(
-    () => renderHighlightedText(previewText, deferredPreviewSearch),
-    [previewText, deferredPreviewSearch]
+  const {
+    nodes: highlightedNodes,
+    matchCount,
+    error: regexError,
+  } = useMemo(
+    () =>
+      renderHighlightedText(previewText, deferredPreviewSearch, previewRegex),
+    [previewText, deferredPreviewSearch, previewRegex]
   );
 
   const safeBaseName = file.file_name.replace(/\.[^.]+$/, '');
@@ -133,8 +152,8 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {previewSearch.trim() && (
-            <span className="font-mono text-[11px] tabular-nums text-[#0067C0] dark:text-[#4CC2FF]">
+          {previewSearch.trim() && !regexError && (
+            <span className="font-mono text-[11px] text-[#0067C0] tabular-nums dark:text-[#4CC2FF]">
               {matchCount} مورد
             </span>
           )}
@@ -154,21 +173,48 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
 
       <div className="relative">
         <Search
-          className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A818D] dark:text-[#98A0AE]"
+          className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#7A818D] dark:text-[#98A0AE]"
           aria-hidden="true"
         />
         <input
           type="text"
           value={previewSearch}
           onChange={(e) => setPreviewSearch(e.target.value)}
-          placeholder="جستجو داخل متن این فایل..."
-          className="w-full rounded-md border border-black/[0.1] bg-black/[0.02] py-1.5 pr-8 pl-3 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:border-[#0067C0] focus:outline-none dark:border-white/[0.1] dark:bg-black/[0.2] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] dark:focus:border-[#4CC2FF]"
+          placeholder={
+            previewRegex
+              ? 'جستجوی Regex داخل این فایل...'
+              : 'جستجو داخل متن این فایل...'
+          }
+          className={`w-full rounded-md border bg-black/[0.02] py-1.5 pr-8 pl-10 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:outline-none dark:bg-black/[0.2] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] ${
+            regexError
+              ? 'border-[#C42B1C] dark:border-[#FF99A4]'
+              : 'border-black/[0.1] focus:border-[#0067C0] dark:border-white/[0.1] dark:focus:border-[#4CC2FF]'
+          }`}
         />
+        <button
+          type="button"
+          onClick={() => setPreviewRegex((prev) => !prev)}
+          aria-pressed={previewRegex}
+          title="فعال/غیرفعال کردن Regex"
+          className={`absolute top-1/2 left-1.5 -translate-y-1/2 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
+            previewRegex
+              ? 'bg-[#0067C0]/15 text-[#0067C0] dark:bg-[#4CC2FF]/20 dark:text-[#4CC2FF]'
+              : 'text-[#666C78] hover:bg-black/[0.05] dark:text-[#98A0AE] dark:hover:bg-white/[0.08]'
+          }`}
+        >
+          .*
+        </button>
       </div>
+
+      {regexError && (
+        <div className="text-[11px] text-[#C42B1C] dark:text-[#FF99A4]">
+          الگوی Regex نامعتبر است.
+        </div>
+      )}
 
       <div
         dir={previewMode === 'raw' && file.file_type !== 'txt' ? 'ltr' : 'auto'}
-        className={`${heightClass} overflow-auto whitespace-pre-wrap rounded-md border border-black/[0.06] bg-black/[0.025] p-3 text-xs leading-6 text-[#1F1F1F] dark:border-white/[0.07] dark:bg-black/[0.28] dark:text-[#E2E6EE] ${
+        className={`${heightClass} overflow-auto rounded-md border border-black/[0.06] bg-black/[0.025] p-3 text-xs leading-6 whitespace-pre-wrap text-[#1F1F1F] dark:border-white/[0.07] dark:bg-black/[0.28] dark:text-[#E2E6EE] ${
           previewMode === 'raw' && file.file_type !== 'txt'
             ? 'text-left font-mono text-[11.5px] leading-5'
             : 'text-right font-sans'
@@ -191,21 +237,59 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
         <div className="space-y-4">
           <div className="space-y-2">
             <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-              جزئیات فایل انتخاب‌شده (<bdi dir="ltr" className="font-mono">FileResult</bdi>)
+              جزئیات فایل انتخاب‌شده
             </div>
             <h2 className="text-right font-mono text-sm font-semibold text-[#1A1A1A] dark:text-[#F5F5F5]">
               <bdi dir="ltr">{file.file_name}</bdi>
             </h2>
             <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
               <bdi dir="ltr" className="font-mono uppercase">
-                {file.file_type}
+                .{file.file_type}
               </bdi>
               <span aria-hidden="true"> · </span>
-              <span className="font-mono tabular-nums">{file.line_count}</span> خط
+              <bdi dir="ltr" className="font-mono">
+                {formatBytes(file.size_bytes ?? 0)}
+              </bdi>
               <span aria-hidden="true"> · </span>
-              <span className="font-mono tabular-nums">{file.word_count}</span> کلمه
+              <span className="font-mono tabular-nums">
+                {file.line_count}
+              </span>{' '}
+              خط
               <span aria-hidden="true"> · </span>
-              نخ <span className="font-mono tabular-nums">{file.worker_id}</span>
+              <span className="font-mono tabular-nums">
+                {file.word_count}
+              </span>{' '}
+              کلمه
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 rounded-md border border-black/[0.06] bg-black/[0.02] p-2 text-center text-[11px] dark:border-white/[0.06] dark:bg-white/[0.03]">
+              <div>
+                <div className="text-[#666C78] dark:text-[#9CA4B2]">
+                  کلمات یکتا
+                </div>
+                <div className="font-mono font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F2F2F2]">
+                  {file.unique_word_count ?? 0}
+                </div>
+              </div>
+              <div>
+                <div className="text-[#666C78] dark:text-[#9CA4B2]">
+                  تنوع واژگانی
+                </div>
+                <bdi
+                  dir="ltr"
+                  className="font-mono font-semibold text-[#0067C0] tabular-nums dark:text-[#4CC2FF]"
+                >
+                  {(file.lexical_diversity_pct ?? 0).toFixed(1)}%
+                </bdi>
+              </div>
+              <div>
+                <div className="text-[#666C78] dark:text-[#9CA4B2]">
+                  میانگین طول
+                </div>
+                <div className="font-mono font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F2F2F2]">
+                  {(file.avg_word_length ?? 0).toFixed(1)}
+                </div>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -235,11 +319,15 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
                   <Mic className="h-3.5 w-3.5" aria-hidden="true" />
                   گوینده‌های فایل TRS
                 </span>
-                {typeof file.trs_duration_sec === 'number' && file.trs_duration_sec > 0 && (
-                  <bdi dir="ltr" className="font-mono text-[11px] tabular-nums">
-                    {file.trs_duration_sec.toFixed(1)}s
-                  </bdi>
-                )}
+                {typeof file.trs_duration_sec === 'number' &&
+                  file.trs_duration_sec > 0 && (
+                    <bdi
+                      dir="ltr"
+                      className="font-mono text-[11px] tabular-nums"
+                    >
+                      {file.trs_duration_sec.toFixed(1)}s
+                    </bdi>
+                  )}
               </div>
               <div className="space-y-1">
                 {file.trs_speakers.map((sp) => (
@@ -248,8 +336,9 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
                     className="flex items-center justify-between gap-2 text-[11px] text-[#5C4520] dark:text-[#E5D3B3]"
                   >
                     <bdi className="truncate font-medium">{sp.name}</bdi>
-                    <span className="shrink-0 whitespace-nowrap font-mono tabular-nums">
-                      {sp.turns} نوبت · <bdi dir="ltr">{sp.duration_sec.toFixed(1)}s</bdi>
+                    <span className="shrink-0 font-mono whitespace-nowrap tabular-nums">
+                      {sp.turns} نوبت ·{' '}
+                      <bdi dir="ltr">{sp.duration_sec.toFixed(1)}s</bdi>
                     </span>
                   </div>
                 ))}
@@ -266,7 +355,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
               [
                 { id: 'counter', label: 'کلمات' },
                 { id: 'preview', label: 'پیش‌نمایش' },
-                { id: 'dataclass', label: 'مدل داده' },
+                { id: 'details', label: 'جزئیات فنی' },
               ] as { id: DetailTab; label: string }[]
             ).map((tab) => {
               const active = detailTab === tab.id;
@@ -292,7 +381,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
           {detailTab === 'counter' && (
             <div className="winui-enter space-y-2.5">
               <div className="text-xs font-semibold text-[#1A1A1A] dark:text-[#EFEFEF]">
-                پرتکرارترین کلمات (<bdi dir="ltr" className="font-mono">Counter.most_common</bdi>)
+                پرتکرارترین کلمات
               </div>
               {file.top_words.length === 0 ? (
                 <p className="text-xs leading-6 text-[#565A62] dark:text-[#B4BAC4]">
@@ -309,7 +398,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
                           <bdi className="font-medium text-[#1A1A1A] dark:text-[#F0F0F0]">
                             {entry.word}
                           </bdi>
-                          <span className="font-mono font-medium tabular-nums text-[#565A62] dark:text-[#B4BAC4]">
+                          <span className="font-mono font-medium text-[#565A62] tabular-nums dark:text-[#B4BAC4]">
                             {entry.count}
                           </span>
                         </div>
@@ -331,34 +420,16 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
             <div className="winui-enter">{renderPreviewBody('max-h-72')}</div>
           )}
 
-          {detailTab === 'dataclass' && (
+          {detailTab === 'details' && (
             <div className="winui-enter space-y-1.5">
               <div className="text-xs font-semibold text-[#1A1A1A] dark:text-[#EFEFEF]">
-                ساختار <bdi dir="ltr" className="font-mono">dataclass</bdi> این فایل
+                خلاصه ساختاریافته JSON
               </div>
               <pre
                 dir="ltr"
                 className="m-0 overflow-x-auto rounded-md border border-black/[0.06] bg-black/[0.025] p-2.5 text-left font-mono text-[11.5px] leading-5 text-[#1F1F1F] dark:border-white/[0.07] dark:bg-black/[0.25] dark:text-[#E0E0E0]"
               >
-                {JSON.stringify(
-                  {
-                    file_name: file.file_name,
-                    relative_path: file.relative_path,
-                    file_type: file.file_type,
-                    line_count: file.line_count,
-                    word_count: file.word_count,
-                    most_common_word: file.most_common_word,
-                    most_common_count: file.most_common_count,
-                    ...(file.trs_speakers && file.trs_speakers.length > 0
-                      ? {
-                          trs_duration_sec: file.trs_duration_sec ?? 0,
-                          trs_speakers: file.trs_speakers,
-                        }
-                      : {}),
-                  },
-                  null,
-                  2
-                )}
+                {serializeSingleFileJson(file)}
               </pre>
             </div>
           )}

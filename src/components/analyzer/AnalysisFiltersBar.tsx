@@ -97,7 +97,10 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
             className="h-3.5 w-3.5 cursor-pointer accent-[#0067C0] dark:accent-[#4CC2FF]"
           />
           <span>
-            شامل کلیدهای <bdi dir="ltr" className="font-mono">JSON</bdi>
+            شامل کلیدهای{' '}
+            <bdi dir="ltr" className="font-mono">
+              JSON
+            </bdi>
           </span>
         </label>
 
@@ -153,8 +156,8 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
           {showCustomEditor
             ? 'بستن کلمات توقف سفارشی'
             : customWords.length > 0
-            ? `کلمات توقف سفارشی (${customWords.length})`
-            : '+ کلمات توقف سفارشی'}
+              ? `کلمات توقف سفارشی (${customWords.length})`
+              : '+ کلمات توقف سفارشی'}
         </button>
       </div>
 
@@ -210,7 +213,8 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
             </div>
           ) : (
             <p className="text-[11px] text-[#666C78] dark:text-[#9CA4B2]">
-              کلمات اضافه‌شده اینجا همیشه از شمارش حذف می‌شوند و در مرورگر ذخیره می‌گردند.
+              کلمات اضافه‌شده اینجا همیشه از شمارش حذف می‌شوند و در مرورگر ذخیره
+              می‌گردند.
             </p>
           )}
         </div>

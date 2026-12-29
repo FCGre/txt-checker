@@ -148,9 +148,22 @@ export function useParallelAnalyzer() {
   }, [executeAnalysis]);
 
   const reportReadingProgress = useCallback(
-    (done: number, total: number, etaMs: number | null) => {
+    (
+      done: number,
+      total: number,
+      etaMs: number | null,
+      loadedBytes?: number,
+      totalBytes?: number
+    ) => {
       setIsRunning(true);
-      setProgress({ phase: 'reading', done, total, etaMs });
+      setProgress({
+        phase: 'reading',
+        done,
+        total,
+        loadedBytes,
+        totalBytes,
+        etaMs,
+      });
     },
     []
   );
@@ -161,7 +174,13 @@ export function useParallelAnalyzer() {
       setSourceFiles(files);
       setFolderName(folderLabel);
       setIsSampleData(isSample);
-      void executeAnalysis(files, folderLabel, allocation.workers, options, !isSample);
+      void executeAnalysis(
+        files,
+        folderLabel,
+        allocation.workers,
+        options,
+        !isSample
+      );
     },
     [executeAnalysis, options]
   );
@@ -242,7 +261,8 @@ export function useParallelAnalyzer() {
       ...entry.report,
       options: mergedOptions,
       top_words_global:
-        entry.report.top_words_global && entry.report.top_words_global.length > 0
+        entry.report.top_words_global &&
+        entry.report.top_words_global.length > 0
           ? entry.report.top_words_global
           : computeGlobalTopWords(entry.report.files, 30),
     };

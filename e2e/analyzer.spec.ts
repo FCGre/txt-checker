@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('تحلیلگر موازی متن — E2E', () => {
-  test('renders sample analysis, filters by format & global word, and supports Ctrl+K search', async ({
+  test('renders sample analysis, filters by format, supports Regex & Paste modal', async ({
     page,
   }) => {
     await page.goto('/');
@@ -16,18 +16,25 @@ test.describe('تحلیلگر موازی متن — E2E', () => {
     await page.getByRole('button', { name: /\.JSON/i }).first().click();
     await expect(page.getByText('articles_data.json').first()).toBeVisible();
 
-    // Clear format filter
-    await page.getByRole('button', { name: /فیلتر:\s*\.json/i }).click();
+    // Clear all filters button
+    await page.getByRole('button', { name: 'پاک کردن فیلترها' }).click();
 
     // Sortable column header check
     await page.getByRole('button', { name: 'خطوط' }).click();
 
-    // Ctrl+K search focus shortcut
+    // Regex search toggle check
+    await page.getByTitle('فعال/غیرفعال کردن جستجو با Regex').click();
     await page.keyboard.press('Control+k');
-    const searchInput = page.getByPlaceholder(/جستجو در نام فایل/);
+    const searchInput = page.getByPlaceholder(/عبارت منظم Regex/);
     await expect(searchInput).toBeFocused();
-    await searchInput.fill('meeting');
+    await searchInput.fill('meeting.*\\.trs');
     await expect(page.getByText('meeting_transcript.trs').first()).toBeVisible();
+
+    // Direct text paste modal check
+    await page.getByRole('button', { name: 'متن مستقیم' }).click();
+    await page.getByPlaceholder(/متن خام/).fill('سلام دنیا سلام');
+    await page.getByRole('button', { name: 'تحلیل متن' }).click();
+    await expect(page.getByText('direct_input.txt').first()).toBeVisible();
   });
 
   test('keeps RTL mobile command buttons and format share percentages aligned without overflow', async ({

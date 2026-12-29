@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import {
   Check,
+  ClipboardPaste,
   Copy,
   Cpu,
   Download,
@@ -31,10 +32,13 @@ import {
 } from '../types/analyzer';
 import { HistoryEntry } from '../utils/historyStore';
 import {
+  buildSubsetReport,
+  formatBytes,
   isSupportedFileName,
   readFilesWithQueue,
   serializeReportForPythonJson,
   serializeReportInWorker,
+  serializeReportToMarkdown,
   triggerBlobDownload,
 } from '../utils/parallelAnalyzer';
 import { AnalyticsInsightsRow } from './AnalyticsInsightsRow';
@@ -43,11 +47,11 @@ import { ToastTone } from './ToastHost';
 import { AnalysisFiltersBar } from './analyzer/AnalysisFiltersBar';
 import { HistoryDrawer } from './analyzer/HistoryDrawer';
 import { KpiSummaryRow } from './analyzer/KpiSummaryRow';
-import {
-  ResultsDataGrid,
-  SortDir,
-  SortKey,
-} from './analyzer/ResultsDataGrid';
+import { PasteTextModal } from './analyzer/PasteTextModal';
+import { ResultsDataGrid, SortDir, SortKey } from './analyzer/ResultsDataGrid';
+
+const ACCEPT_EXTENSIONS =
+  '.txt,.json,.trs,.md,.srt,.vtt,.log,.csv,text/plain,application/json,text/xml,application/xml,text/markdown,text/csv';
 
 interface AnalyzerViewProps {
   sourceFiles: InputTextFile[];
@@ -60,7 +64,13 @@ interface AnalyzerViewProps {
   report: AnalysisReport | null;
   history: HistoryEntry[];
   errorMessage: string | null;
-  onReadingProgress: (done: number, total: number, etaMs: number | null) => void;
+  onReadingProgress: (
+    done: number,
+    total: number,
+    etaMs: number | null,
+    loadedBytes?: number,
+    totalBytes?: number
+  ) => void;
   onOptionsChange: (options: AnalysisOptions) => void;
   onSelectFiles: (
     files: InputTextFile[],
@@ -112,14 +122,31 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
   const [isWindowDragging, setIsWindowDragging] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
+  const [useRegexSearch, setUseRegexSearch] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('words');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
-  const [formatFilter, setFormatFilter] = useState<SupportedFileType | null>(null);
+  const [formatFilter, setFormatFilter] = useState<SupportedFileType | null>(
+    null
+  );
   const [wordFilter, setWordFilter] = useState<string | null>(null);
+  const [checkedPaths, setCheckedPaths] = useState<Set<string>>(new Set());
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
   const [copiedJson, setCopiedJson] = useState(false);
+  const [copiedMd, setCopiedMd] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showPasteModal, setShowPasteModal] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  // Support PWA manifest quick-action shortcuts (?action=paste / ?action=samples)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get('action');
+    if (action === 'paste') {
+      setShowPasteModal(true);
+    } else if (action === 'samples') {
+      onLoadSamples();
+    }
+  }, [onLoadSamples]);
 
   const readFileList = useCallback(
     async (fileList: FileList | File[]) => {
@@ -131,24 +158,25 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
 
       if (supportedFiles.length === 0) {
         const msg =
-          'هیچ فایل پشتیبانی‌شده‌ای (.txt .json یا .trs) در انتخاب شما پیدا نشد.';
+          'هیچ فایل پشتیبانی‌شده‌ای (.txt .json .trs .md .srt .vtt .log یا .csv) پیدا نشد.';
         setLocalError(msg);
         onNotify('error', msg);
         return;
       }
 
+      const totalBytes = supportedFiles.reduce((sum, f) => sum + f.size, 0);
       const readStart = performance.now();
-      onReadingProgress(0, supportedFiles.length, null);
+      onReadingProgress(0, supportedFiles.length, null, 0, totalBytes);
       const loaded = await readFilesWithQueue(
         supportedFiles,
         6,
-        (done, total) => {
+        (done, total, loadedBytes, sumBytes) => {
           const elapsed = performance.now() - readStart;
           const etaMs =
             done > 0 && done < total
               ? Math.max(0, Math.round((elapsed / done) * (total - done)))
               : null;
-          onReadingProgress(done, total, etaMs);
+          onReadingProgress(done, total, etaMs, loadedBytes, sumBytes);
         }
       );
 
@@ -156,11 +184,12 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       const detectedFolder = firstRel.includes('/')
         ? firstRel.split('/')[0]
         : loaded.length === 1
-        ? loaded[0].name
-        : `انتخاب دستی (${loaded.length} فایل)`;
+          ? loaded[0].name
+          : `انتخاب دستی (${loaded.length} فایل)`;
 
       setSelectedFilePath(null);
       setWordFilter(null);
+      setCheckedPaths(new Set());
       onSelectFiles(loaded, detectedFolder, false);
       onNotify('info', `${loaded.length} فایل برای تحلیل موازی بارگذاری شد.`);
     },
@@ -225,6 +254,15 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     e.target.value = '';
   };
 
+  const handlePasteAnalyze = (name: string, content: string) => {
+    setLocalError(null);
+    setSelectedFilePath(null);
+    setWordFilter(null);
+    setCheckedPaths(new Set());
+    onSelectFiles([{ name, relativePath: name, content }], name, false);
+    onNotify('success', `متن مستقیم «${name}» تحلیل شد.`);
+  };
+
   const handleSortDropdownChange = (nextKey: SortKey) => {
     setSortBy(nextKey);
     setSortDir(nextKey === 'name' ? 'asc' : 'desc');
@@ -239,6 +277,27 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     }
   };
 
+  const { compiledRegex, regexError } = useMemo(() => {
+    const trimmed = deferredSearch.trim();
+    if (!useRegexSearch || !trimmed) {
+      return {
+        compiledRegex: null as RegExp | null,
+        regexError: null as string | null,
+      };
+    }
+    try {
+      return {
+        compiledRegex: new RegExp(trimmed, 'i'),
+        regexError: null,
+      };
+    } catch (err) {
+      return {
+        compiledRegex: null,
+        regexError: err instanceof Error ? err.message : 'الگوی نامعتبر',
+      };
+    }
+  }, [deferredSearch, useRegexSearch]);
+
   const filteredAndSortedFiles = useMemo(() => {
     if (!report) return [];
     const query = deferredSearch.trim().toLowerCase();
@@ -252,6 +311,15 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         return false;
       }
       if (!query) return true;
+      if (useRegexSearch) {
+        if (regexError) return true;
+        if (!compiledRegex) return true;
+        return (
+          compiledRegex.test(file.file_name) ||
+          compiledRegex.test(file.relative_path) ||
+          compiledRegex.test(file.most_common_word)
+        );
+      }
       return (
         file.file_name.toLowerCase().includes(query) ||
         file.relative_path.toLowerCase().includes(query) ||
@@ -273,7 +341,17 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
           return (a.word_count - b.word_count) * direction;
       }
     });
-  }, [report, deferredSearch, formatFilter, wordFilter, sortBy, sortDir]);
+  }, [
+    report,
+    deferredSearch,
+    useRegexSearch,
+    regexError,
+    compiledRegex,
+    formatFilter,
+    wordFilter,
+    sortBy,
+    sortDir,
+  ]);
 
   const activeDetail: FileResult | null = useMemo(() => {
     if (!report || report.files.length === 0) return null;
@@ -287,42 +365,105 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     return filteredAndSortedFiles[0] ?? null;
   }, [report, selectedFilePath, filteredAndSortedFiles]);
 
+  const exportTargetReport = useMemo(() => {
+    if (!report) return null;
+    return buildSubsetReport(report, checkedPaths);
+  }, [report, checkedPaths]);
+
+  const exportSuffix = checkedPaths.size > 0 ? ` (${checkedPaths.size})` : '';
+
+  const handleToggleCheck = (relativePath: string) => {
+    setCheckedPaths((prev) => {
+      const next = new Set(prev);
+      if (next.has(relativePath)) next.delete(relativePath);
+      else next.add(relativePath);
+      return next;
+    });
+  };
+
+  const handleToggleCheckAll = () => {
+    const allChecked =
+      filteredAndSortedFiles.length > 0 &&
+      filteredAndSortedFiles.every((f) => checkedPaths.has(f.relative_path));
+    setCheckedPaths((prev) => {
+      const next = new Set(prev);
+      if (allChecked) {
+        for (const f of filteredAndSortedFiles) next.delete(f.relative_path);
+      } else {
+        for (const f of filteredAndSortedFiles) next.add(f.relative_path);
+      }
+      return next;
+    });
+  };
+
+  const handleClearAllFilters = () => {
+    setSearchQuery('');
+    setFormatFilter(null);
+    setWordFilter(null);
+  };
+
   const handleDownloadJson = async () => {
-    if (!report) return;
-    const blob = await serializeReportInWorker(report, 'json', true);
+    if (!exportTargetReport) return;
+    const blob = await serializeReportInWorker(
+      exportTargetReport,
+      'json',
+      true
+    );
     triggerBlobDownload(blob, 'results.json');
-    onNotify('success', 'فایل results.json دانلود شد.');
+    onNotify('success', `فایل results.json${exportSuffix} دانلود شد.`);
   };
 
   const handleDownloadCsv = async () => {
-    if (!report) return;
-    const blob = await serializeReportInWorker(report, 'csv', true);
+    if (!exportTargetReport) return;
+    const blob = await serializeReportInWorker(exportTargetReport, 'csv', true);
     triggerBlobDownload(blob, 'results.csv');
-    onNotify('success', 'فایل اکسل results.csv (UTF-8 BOM) دانلود شد.');
+    onNotify('success', `فایل اکسل results.csv${exportSuffix} دانلود شد.`);
   };
 
   const handleDownloadMarkdown = async () => {
-    if (!report) return;
-    const blob = await serializeReportInWorker(report, 'markdown', true);
+    if (!exportTargetReport) return;
+    const blob = await serializeReportInWorker(
+      exportTargetReport,
+      'markdown',
+      true
+    );
     triggerBlobDownload(blob, 'report.md');
-    onNotify('success', 'خلاصه گزارش report.md دانلود شد.');
+    onNotify('success', `خلاصه گزارش report.md${exportSuffix} دانلود شد.`);
+  };
+
+  const handleCopyMarkdown = async () => {
+    if (!exportTargetReport) return;
+    try {
+      await navigator.clipboard.writeText(
+        serializeReportToMarkdown(exportTargetReport)
+      );
+      setCopiedMd(true);
+      onNotify('success', `خلاصه Markdown${exportSuffix} کپی شد.`);
+      setTimeout(() => setCopiedMd(false), 1800);
+    } catch {
+      onNotify('error', 'امکان کپی خودکار در کلیپ‌بورد وجود ندارد.');
+    }
   };
 
   const handleDownloadGlobalWordsCsv = async () => {
-    if (!report) return;
-    const blob = await serializeReportInWorker(report, 'words-csv', true);
+    if (!exportTargetReport) return;
+    const blob = await serializeReportInWorker(
+      exportTargetReport,
+      'words-csv',
+      true
+    );
     triggerBlobDownload(blob, 'top_words.csv');
-    onNotify('success', 'فایل فراوانی کلمات کل (top_words.csv) دانلود شد.');
+    onNotify('success', `فایل فراوانی کلمات کل${exportSuffix} دانلود شد.`);
   };
 
   const handleCopyJson = async () => {
-    if (!report) return;
+    if (!exportTargetReport) return;
     try {
       await navigator.clipboard.writeText(
-        serializeReportForPythonJson(report, true)
+        serializeReportForPythonJson(exportTargetReport, true)
       );
       setCopiedJson(true);
-      onNotify('success', 'خروجی JSON در کلیپ‌بورد کپی شد.');
+      onNotify('success', `خروجی JSON${exportSuffix} در کلیپ‌بورد کپی شد.`);
       setTimeout(() => setCopiedJson(false), 1800);
     } catch {
       onNotify('error', 'امکان کپی خودکار در کلیپ‌بورد وجود ندارد.');
@@ -331,13 +472,26 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
 
   const combinedError = localError || errorMessage;
   const progressPct =
-    progress.total > 0
-      ? Math.min(100, Math.round((progress.done / progress.total) * 100))
-      : 0;
+    progress.phase === 'reading' &&
+    progress.totalBytes &&
+    progress.totalBytes > 0
+      ? Math.min(
+          100,
+          Math.round(((progress.loadedBytes ?? 0) / progress.totalBytes) * 100)
+        )
+      : progress.total > 0
+        ? Math.min(100, Math.round((progress.done / progress.total) * 100))
+        : 0;
   const etaLabel = formatEta(progress.etaMs);
 
   return (
     <div className="winui-enter space-y-5">
+      <PasteTextModal
+        open={showPasteModal}
+        onClose={() => setShowPasteModal(false)}
+        onAnalyze={handlePasteAnalyze}
+      />
+
       {/* Full-viewport Acrylic Drag & Drop Overlay */}
       {isWindowDragging && (
         <div
@@ -353,9 +507,10 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               فایل‌ها را اینجا رها کنید
             </div>
             <p className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-              فایل‌های <bdi dir="ltr" className="font-mono">.txt</bdi>،{' '}
-              <bdi dir="ltr" className="font-mono">.json</bdi> و{' '}
-              <bdi dir="ltr" className="font-mono">.trs</bdi> به‌صورت خودکار و موازی تحلیل می‌شوند.
+              پشتیبانی از{' '}
+              <bdi dir="ltr" className="font-mono">
+                .txt .json .trs .md .srt .vtt .log .csv
+              </bdi>
             </p>
           </div>
         </div>
@@ -373,7 +528,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       <input
         ref={singleFileInputRef}
         type="file"
-        accept=".txt,.json,.trs,text/plain,application/json,text/xml,application/xml"
+        accept={ACCEPT_EXTENSIONS}
         className="hidden"
         onChange={handleFilesInput}
       />
@@ -381,21 +536,24 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         ref={filesInputRef}
         type="file"
         multiple
-        accept=".txt,.json,.trs,text/plain,application/json,text/xml,application/xml"
+        accept={ACCEPT_EXTENSIONS}
         className="hidden"
         onChange={handleFilesInput}
       />
 
       {/* Page Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="font-display text-3xl font-normal leading-tight text-[#1A1A1A] dark:text-[#F5F5F5]">
+          <h1 className="font-display text-3xl leading-tight font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
             تحلیلگر موازی فایل‌های متنی
           </h1>
           <p className="mt-1 text-sm leading-7 text-[#565A62] dark:text-[#B8BDC7]">
-            پوشه یا فایل‌های <bdi dir="ltr" className="font-mono">.txt</bdi>{' '}
-            <bdi dir="ltr" className="font-mono">.json</bdi> و{' '}
-            <bdi dir="ltr" className="font-mono">.trs</bdi> را انتخاب کنید تا تعداد خطوط، کلمات و پرتکرارترین کلمه محاسبه شود.
+            پوشه، فایل‌های{' '}
+            <bdi dir="ltr" className="font-mono">
+              .txt .json .trs .md .srt .vtt .log .csv
+            </bdi>{' '}
+            یا متن مستقیم را وارد کنید تا آمار خطوط، کلمات و تنوع واژگانی محاسبه
+            شود.
           </p>
         </div>
 
@@ -405,7 +563,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             type="button"
             onClick={onRerun}
             disabled={sourceFiles.length === 0 || isRunning}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
             <span>تحلیل مجدد</span>
@@ -414,8 +572,8 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
           <button
             type="button"
             onClick={handleCopyJson}
-            disabled={!report}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!exportTargetReport}
+            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             {copiedJson ? (
               <>
@@ -428,7 +586,29 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>کپی JSON</span>
+                <span>کپی JSON{exportSuffix}</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyMarkdown}
+            disabled={!exportTargetReport}
+            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {copiedMd ? (
+              <>
+                <Check
+                  className="h-3.5 w-3.5 text-[#0F7B0F] dark:text-[#6CCB5F]"
+                  aria-hidden="true"
+                />
+                <span>کپی شد</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>کپی MD{exportSuffix}</span>
               </>
             )}
           </button>
@@ -436,31 +616,31 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
           <button
             type="button"
             onClick={handleDownloadMarkdown}
-            disabled={!report}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!exportTargetReport}
+            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>گزارش MD</span>
+            <span>report.md</span>
           </button>
 
           <button
             type="button"
             onClick={handleDownloadCsv}
-            disabled={!report}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!exportTargetReport}
+            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>دانلود CSV</span>
+            <span>CSV{exportSuffix}</span>
           </button>
 
           <button
             type="button"
             onClick={handleDownloadJson}
-            disabled={!report}
-            className="winui-btn-accent col-span-2 inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-4 py-2 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-1"
+            disabled={!exportTargetReport}
+            className="winui-btn-accent inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-4 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>results.json</span>
+            <span>results.json{exportSuffix}</span>
           </button>
         </div>
       </div>
@@ -472,7 +652,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <button
               type="button"
               onClick={() => folderInputRef.current?.click()}
-              className="winui-btn-accent inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0067C0] sm:w-auto"
+              className="winui-btn-accent inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0067C0] sm:w-auto"
             >
               <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>انتخاب پوشه</span>
@@ -481,7 +661,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <button
               type="button"
               onClick={() => singleFileInputRef.current?.click()}
-              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium sm:w-auto"
+              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
             >
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>انتخاب فایل تکی</span>
@@ -490,7 +670,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <button
               type="button"
               onClick={() => filesInputRef.current?.click()}
-              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium sm:w-auto"
+              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
             >
               <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>انتخاب چند فایل</span>
@@ -498,8 +678,17 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
 
             <button
               type="button"
+              onClick={() => setShowPasteModal(true)}
+              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
+            >
+              <ClipboardPaste className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>متن مستقیم</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onLoadSamples}
-              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium sm:w-auto sm:border-transparent sm:bg-transparent sm:shadow-none sm:backdrop-blur-none sm:hover:bg-black/[0.045] sm:dark:border-transparent sm:dark:bg-transparent sm:dark:hover:bg-white/[0.065]"
+              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap sm:w-auto sm:border-transparent sm:bg-transparent sm:shadow-none sm:backdrop-blur-none sm:hover:bg-black/[0.045] sm:dark:border-transparent sm:dark:bg-transparent sm:dark:hover:bg-white/[0.065]"
             >
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>فایل‌های نمونه</span>
@@ -509,7 +698,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHistory((prev) => !prev)}
-                className={`inline-flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-2 text-xs font-medium transition-colors sm:w-auto ${
+                className={`inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors sm:w-auto ${
                   showHistory
                     ? 'border-[#0067C0]/30 bg-[#0067C0]/10 text-[#005BA9] dark:border-[#4CC2FF]/35 dark:bg-[#4CC2FF]/15 dark:text-[#4CC2FF]'
                     : 'border-black/[0.08] text-[#5C616B] hover:bg-black/[0.045] sm:border-transparent dark:border-white/[0.08] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] sm:dark:border-transparent'
@@ -523,12 +712,16 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             {sourceFiles.length > 0 && (
               <button
                 type="button"
-                onClick={onClear}
-                className={`inline-flex w-full cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md border border-black/[0.08] px-2.5 py-2 text-xs font-medium text-[#5C616B] transition-colors hover:bg-black/[0.045] hover:text-[#1A1A1A] sm:w-auto sm:border-transparent dark:border-white/[0.08] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] dark:hover:text-[#FFFFFF] sm:dark:border-transparent ${
-                  history.length === 0 ? 'col-span-2 sm:col-span-1' : ''
-                }`}
+                onClick={() => {
+                  setCheckedPaths(new Set());
+                  onClear();
+                }}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-md border border-black/[0.08] px-2.5 py-2 text-xs font-medium whitespace-nowrap text-[#5C616B] transition-colors hover:bg-black/[0.045] hover:text-[#1A1A1A] sm:w-auto sm:border-transparent dark:border-white/[0.08] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] dark:hover:text-[#FFFFFF] sm:dark:border-transparent"
               >
-                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <RotateCcw
+                  className="h-3.5 w-3.5 shrink-0"
+                  aria-hidden="true"
+                />
                 <span>پاک کردن</span>
               </button>
             )}
@@ -545,11 +738,15 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <div className="leading-snug">
               <div className="flex items-center gap-1.5 text-[#1A1A1A] dark:text-[#F0F2F5]">
                 <span>ورکر خودکار:</span>
-                <span className="font-mono font-semibold tabular-nums text-[#0067C0] dark:text-[#4CC2FF]">
+                <span className="font-mono font-semibold text-[#0067C0] tabular-nums dark:text-[#4CC2FF]">
                   {workerAllocation.workers}
                 </span>
                 <span className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                  از <span className="font-mono tabular-nums">{workerAllocation.cpuCores}</span> هسته
+                  از{' '}
+                  <span className="font-mono tabular-nums">
+                    {workerAllocation.cpuCores}
+                  </span>{' '}
+                  هسته
                 </span>
               </div>
               <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
@@ -565,7 +762,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         />
 
         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-black/[0.06] pt-2.5 text-xs text-[#565A62] dark:border-white/[0.07] dark:text-[#B4BAC4]">
-          <span>پوشه فعلی:</span>
+          <span>منبع فعلی:</span>
           <bdi
             dir="ltr"
             className="font-mono font-medium text-[#1A1A1A] dark:text-[#F0F0F0]"
@@ -575,7 +772,10 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
           {sourceFiles.length > 0 && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{sourceFiles.length}</span> فایل
+              <span className="font-mono tabular-nums">
+                {sourceFiles.length}
+              </span>{' '}
+              فایل
             </>
           )}
           {isSampleData && sourceFiles.length > 0 && (
@@ -585,11 +785,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             </>
           )}
           <span aria-hidden="true">·</span>
-          <span>
-            پشتیبانی از <bdi dir="ltr" className="font-mono">.txt</bdi>{' '}
-            <bdi dir="ltr" className="font-mono">.json</bdi> و{' '}
-            <bdi dir="ltr" className="font-mono">.trs</bdi> (رها کردن در هر جای صفحه)
-          </span>
+          <span>رها کردن فایل در هر جای صفحه پشتیبانی می‌شود</span>
         </div>
 
         {combinedError && (
@@ -607,11 +803,22 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
                   : 'در حال پردازش موازی فایل‌ها...'}
               </span>
               <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                {progress.phase === 'reading' &&
+                  progress.totalBytes &&
+                  progress.totalBytes > 0 && (
+                    <bdi dir="ltr">
+                      {formatBytes(progress.loadedBytes ?? 0)} /{' '}
+                      {formatBytes(progress.totalBytes)}
+                    </bdi>
+                  )}
                 {etaLabel && <span>{etaLabel} باقی‌مانده</span>}
                 <span>
                   {progress.done} / {progress.total}
                 </span>
-                <bdi dir="ltr" className="font-semibold text-[#0067C0] dark:text-[#4CC2FF]">
+                <bdi
+                  dir="ltr"
+                  className="font-semibold text-[#0067C0] dark:text-[#4CC2FF]"
+                >
                   {progressPct}%
                 </bdi>
               </div>
@@ -636,6 +843,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             setShowHistory(false);
             setSelectedFilePath(null);
             setWordFilter(null);
+            setCheckedPaths(new Set());
             onNotify('info', `گزارش «${entry.folderPath}» بازیابی شد.`);
           }}
           onRemove={onRemoveHistoryItem}
@@ -674,11 +882,17 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             هنوز فایلی تحلیل نشده است
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-[#565A62] dark:text-[#B8BDC7]">
-            یک پوشه یا فایل <bdi dir="ltr" className="font-mono">.txt</bdi>{' '}
-            <bdi dir="ltr" className="font-mono">.json</bdi> یا{' '}
-            <bdi dir="ltr" className="font-mono">.trs</bdi> را انتخاب کنید یا روی ۷ فایل نمونه تست بگیرید.
+            یک پوشه یا فایل متنی انتخاب کنید، متن را مستقیم بچسبانید یا روی
+            فایل‌های نمونه تست بگیرید.
           </p>
-          <div className="mt-5 flex justify-center gap-2.5">
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowPasteModal(true)}
+              className="winui-btn-subtle cursor-pointer rounded-md px-4 py-2 text-sm font-medium"
+            >
+              ورود متن مستقیم
+            </button>
             <button
               type="button"
               onClick={onLoadSamples}
@@ -694,17 +908,24 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             totalFilesCount={report.files.length}
             filteredFiles={filteredAndSortedFiles}
             searchQuery={searchQuery}
+            useRegexSearch={useRegexSearch}
+            regexError={regexError}
             sortBy={sortBy}
             sortDir={sortDir}
             formatFilter={formatFilter}
             wordFilter={wordFilter}
             selectedRelativePath={activeDetail?.relative_path ?? null}
+            checkedPaths={checkedPaths}
             onSearchChange={setSearchQuery}
+            onToggleRegex={() => setUseRegexSearch((prev) => !prev)}
             onSortChange={handleSortDropdownChange}
             onToggleHeaderSort={handleToggleHeaderSort}
             onClearFormatFilter={() => setFormatFilter(null)}
             onClearWordFilter={() => setWordFilter(null)}
+            onClearAllFilters={handleClearAllFilters}
             onSelectFile={setSelectedFilePath}
+            onToggleCheck={handleToggleCheck}
+            onToggleCheckAll={handleToggleCheckAll}
           />
 
           {activeDetail && (

@@ -12,23 +12,70 @@ interface AnalyticsInsightsRowProps {
   onDownloadGlobalWordsCsv: () => void;
 }
 
-const FORMAT_LABELS: Record<SupportedFileType, string> = {
-  txt: '.TXT',
-  json: '.JSON',
-  trs: '.TRS',
+const FORMAT_META: Record<
+  SupportedFileType,
+  { label: string; barClass: string; activeClass: string }
+> = {
+  txt: {
+    label: '.TXT',
+    barClass: 'bg-[#0067C0] dark:bg-[#4CC2FF]',
+    activeClass:
+      'border-[#0067C0]/55 bg-[#EAF3FB]/85 dark:border-[#4CC2FF]/55 dark:bg-[#1E3345]/75',
+  },
+  json: {
+    label: '.JSON',
+    barClass: 'bg-[#0F7B0F] dark:bg-[#6CCB5F]',
+    activeClass:
+      'border-[#0F7B0F]/55 bg-[#EDF8ED]/85 dark:border-[#6CCB5F]/55 dark:bg-[#1E3522]/75',
+  },
+  trs: {
+    label: '.TRS',
+    barClass: 'bg-[#9D5D00] dark:bg-[#F7B955]',
+    activeClass:
+      'border-[#9D5D00]/55 bg-[#FDF5E7]/85 dark:border-[#F7B955]/55 dark:bg-[#3A2F1C]/75',
+  },
+  md: {
+    label: '.MD',
+    barClass: 'bg-[#6B4EFF] dark:bg-[#A692FF]',
+    activeClass:
+      'border-[#6B4EFF]/55 bg-[#F1EEFF]/85 dark:border-[#A692FF]/55 dark:bg-[#2C244A]/75',
+  },
+  srt: {
+    label: '.SRT',
+    barClass: 'bg-[#0E7490] dark:bg-[#38BDF8]',
+    activeClass:
+      'border-[#0E7490]/55 bg-[#ECFEFF]/85 dark:border-[#38BDF8]/55 dark:bg-[#163644]/75',
+  },
+  vtt: {
+    label: '.VTT',
+    barClass: 'bg-[#BE185D] dark:bg-[#F472B6]',
+    activeClass:
+      'border-[#BE185D]/55 bg-[#FDF2F8]/85 dark:border-[#F472B6]/55 dark:bg-[#401F32]/75',
+  },
+  log: {
+    label: '.LOG',
+    barClass: 'bg-[#475569] dark:bg-[#94A3B8]',
+    activeClass:
+      'border-[#475569]/55 bg-[#F1F5F9]/85 dark:border-[#94A3B8]/55 dark:bg-[#28313E]/75',
+  },
+  csv: {
+    label: '.CSV',
+    barClass: 'bg-[#15803D] dark:bg-[#4ADE80]',
+    activeClass:
+      'border-[#15803D]/55 bg-[#F0FDF4]/85 dark:border-[#4ADE80]/55 dark:bg-[#1C3826]/75',
+  },
 };
 
-const FORMAT_BAR_CLASSES: Record<SupportedFileType, string> = {
-  txt: 'bg-[#0067C0] dark:bg-[#4CC2FF]',
-  json: 'bg-[#0F7B0F] dark:bg-[#6CCB5F]',
-  trs: 'bg-[#9D5D00] dark:bg-[#F7B955]',
-};
-
-const FORMAT_ACTIVE_BORDER: Record<SupportedFileType, string> = {
-  txt: 'border-[#0067C0]/55 bg-[#EAF3FB]/85 dark:border-[#4CC2FF]/55 dark:bg-[#1E3345]/75',
-  json: 'border-[#0F7B0F]/55 bg-[#EDF8ED]/85 dark:border-[#6CCB5F]/55 dark:bg-[#1E3522]/75',
-  trs: 'border-[#9D5D00]/55 bg-[#FDF5E7]/85 dark:border-[#F7B955]/55 dark:bg-[#3A2F1C]/75',
-};
+const ALL_FORMATS: SupportedFileType[] = [
+  'txt',
+  'json',
+  'trs',
+  'md',
+  'srt',
+  'vtt',
+  'log',
+  'csv',
+];
 
 export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
   report,
@@ -39,29 +86,40 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
   onDownloadGlobalWordsCsv,
 }) => {
   const formatBreakdown = useMemo(() => {
-    const map: Record<SupportedFileType, { count: number; words: number }> = {
-      txt: { count: 0, words: 0 },
-      json: { count: 0, words: 0 },
-      trs: { count: 0, words: 0 },
-    };
-
-    for (const file of report.files) {
-      map[file.file_type].count += 1;
-      map[file.file_type].words += file.word_count;
+    const map = new Map<SupportedFileType, { count: number; words: number }>();
+    for (const type of ALL_FORMATS) {
+      map.set(type, { count: 0, words: 0 });
     }
 
-    const totalFiles = Math.max(1, report.total_files);
+    for (const file of report.files) {
+      const entry = map.get(file.file_type);
+      if (entry) {
+        entry.count += 1;
+        entry.words += file.word_count;
+      }
+    }
+
     const totalWords = Math.max(1, report.total_words);
 
-    return (['txt', 'json', 'trs'] as SupportedFileType[]).map((type) => ({
-      type,
-      label: FORMAT_LABELS[type],
-      count: map[type].count,
-      words: map[type].words,
-      filePct: Math.round((map[type].count / totalFiles) * 100),
-      wordPct: Math.round((map[type].words / totalWords) * 100),
-    }));
-  }, [report]);
+    // Always show core 3 formats if present, plus any additional formats that actually exist in the loaded set
+    return ALL_FORMATS.filter(
+      (type) =>
+        (map.get(type)?.count ?? 0) > 0 ||
+        activeFormat === type ||
+        type === 'txt' ||
+        type === 'json' ||
+        type === 'trs'
+    ).map((type) => {
+      const entry = map.get(type) ?? { count: 0, words: 0 };
+      return {
+        type,
+        meta: FORMAT_META[type],
+        count: entry.count,
+        words: entry.words,
+        wordPct: Math.round((entry.words / totalWords) * 100),
+      };
+    });
+  }, [report, activeFormat]);
 
   const globalTopWords = useMemo(() => {
     const source =
@@ -90,9 +148,13 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
           </div>
 
           <div className="text-xs text-[#565A62] dark:text-[#A8B0BE]">
-            <span className="font-mono tabular-nums">{report.total_files}</span> فایل
+            <span className="font-mono tabular-nums">{report.total_files}</span>{' '}
+            فایل
             <span aria-hidden="true"> · </span>
-            <span className="font-mono tabular-nums">{report.total_words}</span> کلمه
+            <span className="font-mono tabular-nums">
+              {report.total_words}
+            </span>{' '}
+            کلمه
           </div>
         </div>
 
@@ -104,14 +166,14 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
                 key={item.type}
                 type="button"
                 onClick={() => onToggleFormat(item.type)}
-                aria-label={`فیلتر ${item.label}`}
-                className={`${FORMAT_BAR_CLASSES[item.type]} h-full cursor-pointer transition-all duration-300 ${
+                aria-label={`فیلتر ${item.meta.label}`}
+                className={`${item.meta.barClass} h-full cursor-pointer transition-all duration-300 ${
                   activeFormat && activeFormat !== item.type
                     ? 'opacity-35'
                     : 'opacity-100'
                 }`}
                 style={{ width: `${item.wordPct}%` }}
-                title={`${item.label}: ${item.wordPct}%`}
+                title={`${item.meta.label}: ${item.wordPct}%`}
               />
             ) : null
           )}
@@ -129,28 +191,31 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
                 onClick={() => onToggleFormat(item.type)}
                 className={`flex cursor-pointer items-center justify-between gap-3 rounded-md border px-3 py-2 text-right transition-colors focus-visible:outline-2 focus-visible:outline-[#0067C0] dark:focus-visible:outline-[#4CC2FF] ${
                   isActive
-                    ? FORMAT_ACTIVE_BORDER[item.type]
+                    ? item.meta.activeClass
                     : 'border-black/[0.06] bg-black/[0.02] hover:bg-black/[0.04] dark:border-white/[0.06] dark:bg-white/[0.03] dark:hover:bg-white/[0.055]'
                 }`}
               >
                 <div className="flex items-center gap-2">
                   <span
-                    className={`${FORMAT_BAR_CLASSES[item.type]} h-2.5 w-2.5 shrink-0 rounded-full`}
+                    className={`${item.meta.barClass} h-2.5 w-2.5 shrink-0 rounded-full`}
                     aria-hidden="true"
                   />
                   <bdi
                     dir="ltr"
                     className="font-mono text-xs font-semibold text-[#1A1A1A] dark:text-[#F2F2F2]"
                   >
-                    {item.label}
+                    {item.meta.label}
                   </bdi>
                   <span className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                    (<span className="font-mono tabular-nums">{item.count}</span>)
+                    (
+                    <span className="font-mono tabular-nums">{item.count}</span>
+                    )
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
                   <span className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                    <span className="font-mono tabular-nums">{item.words}</span> کلمه
+                    <span className="font-mono tabular-nums">{item.words}</span>{' '}
+                    کلمه
                   </span>
                   <span
                     aria-hidden="true"
@@ -160,7 +225,7 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
                   </span>
                   <bdi
                     dir="ltr"
-                    className="inline-block min-w-[2.4rem] text-left font-mono text-xs font-semibold tabular-nums text-[#1A1A1A] dark:text-[#F2F2F2]"
+                    className="inline-block min-w-[2.4rem] text-left font-mono text-xs font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F2F2F2]"
                   >
                     {item.wordPct}%
                   </bdi>
@@ -218,7 +283,7 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
                   }`}
                 >
                   <bdi className="font-medium">{item.word}</bdi>
-                  <span className="font-mono text-[11px] tabular-nums text-[#565A62] dark:text-[#A8B0BE]">
+                  <span className="font-mono text-[11px] text-[#565A62] tabular-nums dark:text-[#A8B0BE]">
                     {item.count}
                   </span>
                 </button>

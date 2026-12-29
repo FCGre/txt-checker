@@ -29,14 +29,14 @@ export const ToastHost: React.FC<ToastHostProps> = ({ toast, onDismiss }) => {
     toast.tone === 'success'
       ? CheckCircle2
       : toast.tone === 'error'
-      ? AlertCircle
-      : Info;
+        ? AlertCircle
+        : Info;
 
   return (
     <div
       role={toast.tone === 'error' ? 'alert' : 'status'}
       aria-live="polite"
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-sm justify-start"
+      className="pointer-events-none fixed right-4 bottom-4 z-50 flex max-w-sm justify-start"
     >
       <div
         className={`winui-acrylic winui-popover pointer-events-auto flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${TONE_CLASSES[toast.tone]}`}

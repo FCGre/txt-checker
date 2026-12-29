@@ -9,7 +9,8 @@ export interface TrsSpeakerStat {
   duration_sec: number;
 }
 
-export type SupportedFileType = 'txt' | 'json' | 'trs';
+export type SupportedFileType =
+  'txt' | 'json' | 'trs' | 'md' | 'srt' | 'vtt' | 'log' | 'csv';
 
 export interface AnalysisOptions {
   ignoreStopWords: boolean;
@@ -24,16 +25,22 @@ export interface AnalysisProgress {
   phase: 'reading' | 'analyzing';
   done: number;
   total: number;
+  loadedBytes?: number;
+  totalBytes?: number;
   etaMs: number | null;
 }
 
-/** Mirrors Python @dataclass FileResult */
 export interface FileResult {
   file_name: string;
   relative_path: string;
   file_type: SupportedFileType;
+  size_bytes: number;
   line_count: number;
+  char_count: number;
   word_count: number;
+  unique_word_count: number;
+  avg_word_length: number;
+  lexical_diversity_pct: number;
   most_common_word: string;
   most_common_count: number;
   top_words: WordCount[];
@@ -45,12 +52,16 @@ export interface FileResult {
   trs_duration_sec?: number;
 }
 
-/** Mirrors Python @dataclass AnalysisReport */
 export interface AnalysisReport {
   folder_path: string;
   total_files: number;
+  total_bytes: number;
   total_lines: number;
+  total_chars: number;
   total_words: number;
+  total_unique_words: number;
+  avg_word_length: number;
+  lexical_diversity_pct: number;
   max_workers: number;
   execution_time_ms: number;
   generated_at: string;

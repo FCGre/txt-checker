@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnalysisReport } from '../../types/analyzer';
+import { formatBytes } from '../../utils/fileIo';
 
 interface KpiSummaryRowProps {
   report: AnalysisReport;
@@ -46,42 +47,76 @@ export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ report }) => {
   const totalFiles = useAnimatedNumber(report.total_files);
   const totalLines = useAnimatedNumber(report.total_lines);
   const totalWords = useAnimatedNumber(report.total_words);
+  const uniqueWords = useAnimatedNumber(report.total_unique_words ?? 0);
   const execMs = useAnimatedNumber(report.execution_time_ms);
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <div className="winui-card winui-card-hover winui-stagger-1 rounded-lg p-4">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="winui-card winui-card-hover winui-stagger-1 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
           تعداد فایل‌ها
         </div>
-        <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#1A1A1A] dark:text-[#F5F5F5]">
-          {Math.round(totalFiles)}
+        <div className="mt-1 flex items-baseline gap-1.5 font-mono text-2xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
+          <span>{Math.round(totalFiles)}</span>
+          <bdi
+            dir="ltr"
+            className="text-[11px] font-medium text-[#666C78] dark:text-[#9CA4B2]"
+          >
+            {formatBytes(report.total_bytes ?? 0)}
+          </bdi>
         </div>
       </div>
 
-      <div className="winui-card winui-card-hover winui-stagger-2 rounded-lg p-4">
+      <div className="winui-card winui-card-hover winui-stagger-2 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
           مجموع خطوط
         </div>
-        <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#1A1A1A] dark:text-[#F5F5F5]">
+        <div className="mt-1 font-mono text-2xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
           {Math.round(totalLines)}
         </div>
       </div>
 
-      <div className="winui-card winui-card-hover winui-stagger-3 rounded-lg p-4">
+      <div className="winui-card winui-card-hover winui-stagger-3 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
           مجموع کلمات
         </div>
-        <div className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-[#1A1A1A] dark:text-[#F5F5F5]">
+        <div className="mt-1 font-mono text-2xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
           {Math.round(totalWords)}
         </div>
       </div>
 
-      <div className="winui-card winui-card-hover winui-stagger-4 rounded-lg p-4">
+      <div className="winui-card winui-card-hover winui-stagger-4 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-          زمان اجرا (دکوراتور زمان‌سنج)
+          کلمات یکتا (تنوع)
         </div>
-        <div className="mt-1.5 flex items-baseline gap-1.5 font-mono text-2xl font-semibold tabular-nums text-[#0067C0] dark:text-[#4CC2FF]">
+        <div className="mt-1 flex items-baseline gap-1.5 font-mono text-2xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
+          <span>{Math.round(uniqueWords)}</span>
+          <bdi
+            dir="ltr"
+            className="text-[11px] font-medium text-[#0067C0] dark:text-[#4CC2FF]"
+          >
+            {(report.lexical_diversity_pct ?? 0).toFixed(1)}%
+          </bdi>
+        </div>
+      </div>
+
+      <div className="winui-card winui-card-hover winui-stagger-4 rounded-lg p-3.5">
+        <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
+          کاراکتر / میانگین کلمه
+        </div>
+        <div className="mt-1 flex items-baseline gap-1.5 font-mono text-xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
+          <span>{report.total_chars ?? 0}</span>
+          <span className="text-[11px] font-medium text-[#666C78] dark:text-[#9CA4B2]">
+            · {(report.avg_word_length ?? 0).toFixed(1)}
+          </span>
+        </div>
+      </div>
+
+      <div className="winui-card winui-card-hover winui-stagger-4 rounded-lg p-3.5">
+        <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
+          زمان پردازش
+        </div>
+        <div className="mt-1 flex items-baseline gap-1.5 font-mono text-2xl font-semibold text-[#0067C0] tabular-nums dark:text-[#4CC2FF]">
           <bdi dir="ltr">{execMs.toFixed(2)}</bdi>
           <span className="text-xs font-medium text-[#565A62] dark:text-[#B4BAC4]">
             ms

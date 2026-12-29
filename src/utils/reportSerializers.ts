@@ -1,13 +1,57 @@
-import {
-  AnalysisReport,
-  FileResult,
-  WordCount,
-} from '../types/analyzer';
+import { AnalysisReport, FileResult, WordCount } from '../types/analyzer';
 import { computeGlobalTopWords } from './analyzerCore';
 
 export type ExportFormat = 'json' | 'csv' | 'words-csv' | 'markdown';
 
-/** Build the exact JSON shape saved by Python's save_report_json() */
+/** Build a scoped AnalysisReport containing only the selected relative paths */
+export function buildSubsetReport(
+  report: AnalysisReport,
+  selectedPaths: Set<string>
+): AnalysisReport {
+  if (selectedPaths.size === 0) return report;
+  const subset = report.files.filter((f) => selectedPaths.has(f.relative_path));
+  if (subset.length === 0) return report;
+
+  const totalBytes = subset.reduce((sum, f) => sum + (f.size_bytes ?? 0), 0);
+  const totalLines = subset.reduce((sum, f) => sum + f.line_count, 0);
+  const totalChars = subset.reduce((sum, f) => sum + (f.char_count ?? 0), 0);
+  const totalWords = subset.reduce((sum, f) => sum + f.word_count, 0);
+
+  const uniqueWordSet = new Set<string>();
+  let weightedLenSum = 0;
+  for (const f of subset) {
+    weightedLenSum += (f.avg_word_length ?? 0) * f.word_count;
+    for (const w of f.top_words) {
+      uniqueWordSet.add(w.word);
+    }
+  }
+  const totalUniqueWords = Math.max(
+    uniqueWordSet.size,
+    ...subset.map((f) => f.unique_word_count ?? 0)
+  );
+  const avgWordLength =
+    totalWords > 0 ? Number((weightedLenSum / totalWords).toFixed(2)) : 0;
+  const lexicalDiversityPct =
+    totalWords > 0
+      ? Number((Math.min(1, totalUniqueWords / totalWords) * 100).toFixed(1))
+      : 0;
+
+  return {
+    ...report,
+    total_files: subset.length,
+    total_bytes: totalBytes,
+    total_lines: totalLines,
+    total_chars: totalChars,
+    total_words: totalWords,
+    total_unique_words: totalUniqueWords,
+    avg_word_length: avgWordLength,
+    lexical_diversity_pct: lexicalDiversityPct,
+    top_words_global: computeGlobalTopWords(subset, 30),
+    files: subset,
+  };
+}
+
+/** Build the structured JSON export report */
 export function serializeReportForPythonJson(
   report: AnalysisReport,
   pretty: boolean
@@ -17,11 +61,16 @@ export function serializeReportForPythonJson(
       ? report.top_words_global
       : computeGlobalTopWords(report.files, 20);
 
-  const pythonShaped = {
+  const payload = {
     folder_path: report.folder_path,
     total_files: report.total_files,
+    total_bytes: report.total_bytes ?? 0,
     total_lines: report.total_lines,
+    total_chars: report.total_chars ?? 0,
     total_words: report.total_words,
+    total_unique_words: report.total_unique_words ?? 0,
+    avg_word_length: report.avg_word_length ?? 0,
+    lexical_diversity_pct: report.lexical_diversity_pct ?? 0,
     max_workers: report.max_workers,
     execution_time_ms: report.execution_time_ms,
     options: {
@@ -37,8 +86,13 @@ export function serializeReportForPythonJson(
       file_name: item.file_name,
       relative_path: item.relative_path,
       file_type: item.file_type,
+      size_bytes: item.size_bytes ?? 0,
       line_count: item.line_count,
+      char_count: item.char_count ?? 0,
       word_count: item.word_count,
+      unique_word_count: item.unique_word_count ?? 0,
+      avg_word_length: item.avg_word_length ?? 0,
+      lexical_diversity_pct: item.lexical_diversity_pct ?? 0,
       most_common_word: item.most_common_word,
       most_common_count: item.most_common_count,
       ...(item.trs_speakers && item.trs_speakers.length > 0
@@ -50,7 +104,7 @@ export function serializeReportForPythonJson(
     })),
   };
 
-  return JSON.stringify(pythonShaped, null, pretty ? 2 : 0);
+  return JSON.stringify(payload, null, pretty ? 2 : 0);
 }
 
 function escapeCsvCell(value: string | number): string {
@@ -67,8 +121,13 @@ export function serializeReportToCsv(report: AnalysisReport): string {
     'file_name',
     'relative_path',
     'file_type',
+    'size_bytes',
     'line_count',
+    'char_count',
     'word_count',
+    'unique_word_count',
+    'avg_word_length',
+    'lexical_diversity_pct',
     'most_common_word',
     'most_common_count',
     'duration_ms',
@@ -80,8 +139,13 @@ export function serializeReportToCsv(report: AnalysisReport): string {
       escapeCsvCell(item.file_name),
       escapeCsvCell(item.relative_path),
       escapeCsvCell(item.file_type),
+      item.size_bytes ?? 0,
       item.line_count,
+      item.char_count ?? 0,
       item.word_count,
+      item.unique_word_count ?? 0,
+      (item.avg_word_length ?? 0).toFixed(2),
+      (item.lexical_diversity_pct ?? 0).toFixed(1),
       escapeCsvCell(item.most_common_word),
       item.most_common_count,
       item.duration_ms.toFixed(2),
@@ -125,16 +189,20 @@ export function serializeReportToMarkdown(report: AnalysisReport): string {
     `- **تعداد فایل‌ها:** ${report.total_files}`,
     `- **تعداد کل خطوط:** ${report.total_lines}`,
     `- **تعداد کل کلمات:** ${report.total_words}`,
+    `- **کلمات یکتا:** ${report.total_unique_words ?? 0}`,
+    `- **تنوع واژگانی:** ${(report.lexical_diversity_pct ?? 0).toFixed(1)}%`,
+    `- **میانگین طول کلمه:** ${(report.avg_word_length ?? 0).toFixed(2)}`,
+    `- **تعداد کاراکترها:** ${report.total_chars ?? 0}`,
     `- **ورکر خودکار:** ${report.max_workers}`,
     `- **زمان پردازش:** ${report.execution_time_ms} ms`,
     ``,
     `## نتایج فایل‌ها`,
     ``,
-    `| فایل | فرمت | خطوط | کلمات | پرتکرارترین کلمه | تکرار | زمان (ms) |`,
-    `| --- | --- | ---: | ---: | --- | ---: | ---: |`,
+    `| فایل | فرمت | خطوط | کلمات | یکتا | پرتکرارترین کلمه | تکرار | زمان (ms) |`,
+    `| --- | --- | ---: | ---: | ---: | --- | ---: | ---: |`,
     ...report.files.map(
       (f) =>
-        `| \`${f.file_name}\` | \`.${f.file_type}\` | ${f.line_count} | ${f.word_count} | ${f.most_common_word} | ${f.most_common_count} | ${f.duration_ms.toFixed(2)} |`
+        `| \`${f.file_name}\` | \`.${f.file_type}\` | ${f.line_count} | ${f.word_count} | ${f.unique_word_count ?? 0} | ${f.most_common_word} | ${f.most_common_count} | ${f.duration_ms.toFixed(2)} |`
     ),
   ];
 
@@ -145,7 +213,9 @@ export function serializeReportToMarkdown(report: AnalysisReport): string {
       ``,
       `| رتبه | کلمه | تکرار |`,
       `| ---: | --- | ---: |`,
-      ...globalWords.slice(0, 15).map((w, i) => `| ${i + 1} | ${w.word} | ${w.count} |`)
+      ...globalWords
+        .slice(0, 15)
+        .map((w, i) => `| ${i + 1} | ${w.word} | ${w.count} |`)
     );
   }
 
@@ -159,8 +229,13 @@ export function serializeSingleFileJson(file: FileResult): string {
       file_name: file.file_name,
       relative_path: file.relative_path,
       file_type: file.file_type,
+      size_bytes: file.size_bytes ?? 0,
       line_count: file.line_count,
+      char_count: file.char_count ?? 0,
       word_count: file.word_count,
+      unique_word_count: file.unique_word_count ?? 0,
+      avg_word_length: file.avg_word_length ?? 0,
+      lexical_diversity_pct: file.lexical_diversity_pct ?? 0,
       most_common_word: file.most_common_word,
       most_common_count: file.most_common_count,
       duration_ms: file.duration_ms,
@@ -240,7 +315,9 @@ export async function serializeReportInWorker(
       return;
     }
 
-    worker.onmessage = (evt: MessageEvent<{ content: string; mime: string }>) => {
+    worker.onmessage = (
+      evt: MessageEvent<{ content: string; mime: string }>
+    ) => {
       worker?.terminate();
       resolve(new Blob([evt.data.content], { type: evt.data.mime }));
     };

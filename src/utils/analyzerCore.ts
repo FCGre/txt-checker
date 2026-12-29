@@ -11,6 +11,11 @@ export const SUPPORTED_EXTENSIONS: ReadonlyArray<`.${SupportedFileType}`> = [
   '.txt',
   '.json',
   '.trs',
+  '.md',
+  '.srt',
+  '.vtt',
+  '.log',
+  '.csv',
 ];
 
 export const DEFAULT_ANALYSIS_OPTIONS: AnalysisOptions = {
@@ -148,6 +153,11 @@ const MAX_FILE_TOP_WORDS = 50;
 
 const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const utf8Encoder = new TextEncoder();
+
+export function getUtf8ByteSize(text: string): number {
+  return utf8Encoder.encode(text).byteLength;
+}
 
 /** Normalizes Arabic character variants, tatweel, and Persian/Arabic digits while preserving ZWNJ */
 export function normalizePersianText(input: string): string {
@@ -267,6 +277,11 @@ export function getFileType(name: string): SupportedFileType {
   const lower = name.toLowerCase();
   if (lower.endsWith('.json')) return 'json';
   if (lower.endsWith('.trs')) return 'trs';
+  if (lower.endsWith('.md')) return 'md';
+  if (lower.endsWith('.srt')) return 'srt';
+  if (lower.endsWith('.vtt')) return 'vtt';
+  if (lower.endsWith('.log')) return 'log';
+  if (lower.endsWith('.csv')) return 'csv';
   return 'txt';
 }
 
@@ -322,6 +337,42 @@ export function extractReadableText(
       .join('\n');
   }
 
+  if (fileType === 'srt' || fileType === 'vtt') {
+    return rawText
+      .replace(/^\uFEFF?WEBVTT[^\n]*\n/i, '')
+      .replace(/^NOTE[\s\S]*?(?=\n\s*\n|$)/gm, '')
+      .replace(/^\d+\s*$/gm, '')
+      .replace(
+        /^\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}\s*-->\s*\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}.*$/gm,
+        ''
+      )
+      .replace(/<[^>]+>/g, '')
+      .split(/\r\n|\r|\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+      .join('\n');
+  }
+
+  if (fileType === 'md') {
+    return rawText
+      .replace(/```[\s\S]*?```/g, (block) =>
+        block.replace(/^```[^\n]*\n?/, '').replace(/```$/, '')
+      )
+      .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/^#{1,6}\s+/gm, '')
+      .replace(/[`*_~>]/g, '');
+  }
+
+  if (fileType === 'csv') {
+    return rawText
+      .replace(/^\uFEFF/, '')
+      .split(/\r\n|\r|\n/)
+      .map((line) => line.replace(/,/g, ' ').replace(/"/g, '').trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+
   return rawText;
 }
 
@@ -342,7 +393,7 @@ export function computeGlobalTopWords(
     .slice(0, limit);
 }
 
-/** Single source of truth for analyzing one text/json/trs file (used by both Worker and main thread) */
+/** Single source of truth for analyzing one text/json/trs/md/srt/vtt/log/csv file */
 export function analyzeSingleText(
   file: InputTextFile,
   workerId: number,
@@ -352,6 +403,8 @@ export function analyzeSingleText(
 
   const rawText = file.content ?? '';
   const fileType = getFileType(file.name);
+  const sizeBytes = getUtf8ByteSize(rawText);
+  const charCount = rawText.length;
   const lineCount =
     rawText.length === 0 ? 0 : rawText.split(/\r\n|\r|\n/).length;
 
@@ -383,6 +436,7 @@ export function analyzeSingleText(
     textForTokens.match(/[\p{L}\p{N}_][\p{L}\p{N}_\u200c]*/gu) ?? [];
   const counts = new Map<string, number>();
   let totalKeptWords = 0;
+  let totalTokenChars = 0;
 
   for (const rawToken of rawMatches) {
     const token = rawToken.replace(/\u200c+$/g, '');
@@ -391,8 +445,19 @@ export function analyzeSingleText(
     if (customSet.has(lowerToken)) continue;
     if (options.ignoreStopWords && STOP_WORDS_SET.has(lowerToken)) continue;
     totalKeptWords++;
+    totalTokenChars += token.length;
     counts.set(token, (counts.get(token) ?? 0) + 1);
   }
+
+  const uniqueWordCount = counts.size;
+  const avgWordLength =
+    totalKeptWords > 0
+      ? Number((totalTokenChars / totalKeptWords).toFixed(2))
+      : 0;
+  const lexicalDiversityPct =
+    totalKeptWords > 0
+      ? Number(((uniqueWordCount / totalKeptWords) * 100).toFixed(1))
+      : 0;
 
   const sortedWords = Array.from(counts.entries())
     .map(([word, count]) => ({ word, count }))
@@ -407,8 +472,13 @@ export function analyzeSingleText(
     file_name: file.name,
     relative_path: file.relativePath,
     file_type: fileType,
+    size_bytes: sizeBytes,
     line_count: lineCount,
+    char_count: charCount,
     word_count: totalKeptWords,
+    unique_word_count: uniqueWordCount,
+    avg_word_length: avgWordLength,
+    lexical_diversity_pct: lexicalDiversityPct,
     most_common_word: top ? top.word : '-',
     most_common_count: top ? top.count : 0,
     top_words: sortedWords.slice(0, MAX_FILE_TOP_WORDS),

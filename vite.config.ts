@@ -16,10 +16,10 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'تحلیلگر موازی متن (WinUI 3 و Python)',
+          name: 'تحلیلگر موازی متن',
           short_name: 'تحلیلگر متن',
           description:
-            'تحلیل موازی فایل‌های متنی (.txt .json .trs) با Web Worker و طراحی WinUI 3، کاملاً آفلاین و قابل نصب.',
+            'تحلیل موازی و آفلاین فایل‌های متنی (.txt، .json، .trs، .md، .srt، .vtt، .log و .csv) با Web Worker و خروجی JSON، CSV و Markdown.',
           theme_color: '#17191e',
           background_color: '#17191e',
           display: 'standalone',
@@ -45,6 +45,22 @@ export default defineConfig(() => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+          ],
+          shortcuts: [
+            {
+              name: 'تحلیل متن مستقیم',
+              short_name: 'متن مستقیم',
+              description: 'باز کردن پنجره چسباندن و تحلیل فوری متن',
+              url: '/?action=paste',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
+            },
+            {
+              name: 'بارگذاری فایل‌های نمونه',
+              short_name: 'نمونه‌ها',
+              description: 'اجرای تحلیل روی فایل‌های نمونه',
+              url: '/?action=samples',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192' }],
             },
           ],
         },

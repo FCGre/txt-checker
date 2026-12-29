@@ -15,6 +15,7 @@ export {
   extractReadableText,
   extractTrsStats,
   getFileType,
+  getUtf8ByteSize,
   isSupportedFileName,
   normalizePersianText,
   STOP_WORDS,
@@ -22,12 +23,14 @@ export {
 } from './analyzerCore';
 
 export {
+  formatBytes,
   readFilesWithQueue,
   triggerBlobDownload,
   triggerTextDownload,
 } from './fileIo';
 
 export {
+  buildSubsetReport,
   serializeGlobalWordsCsv,
   serializeReportForPythonJson,
   serializeReportInWorker,
@@ -177,8 +180,13 @@ export async function analyzeFilesParallel(
     return {
       folder_path: folderPath,
       total_files: 0,
+      total_bytes: 0,
       total_lines: 0,
+      total_chars: 0,
       total_words: 0,
+      total_unique_words: 0,
+      avg_word_length: 0,
+      lexical_diversity_pct: 0,
       max_workers: maxWorkers,
       execution_time_ms: 0,
       generated_at: new Date().toISOString(),
@@ -197,7 +205,10 @@ export async function analyzeFilesParallel(
     const elapsed = performance.now() - overallStart;
     const etaMs =
       completed > 0 && completed < files.length
-        ? Math.max(0, Math.round((elapsed / completed) * (files.length - completed)))
+        ? Math.max(
+            0,
+            Math.round((elapsed / completed) * (files.length - completed))
+          )
         : null;
     onProgress?.(completed, files.length, etaMs);
   };
@@ -276,7 +287,11 @@ export async function analyzeFilesParallel(
                 emitProgress();
                 runNext();
               };
-              worker!.postMessage({ file: files[currentIdx], workerId, options });
+              worker!.postMessage({
+                file: files[currentIdx],
+                workerId,
+                options,
+              });
             };
 
             runNext();
@@ -310,15 +325,42 @@ export async function analyzeFilesParallel(
   }
 
   const executionTimeMs = Number((performance.now() - overallStart).toFixed(2));
+  const totalBytes = results.reduce((sum, item) => sum + item.size_bytes, 0);
   const totalLines = results.reduce((sum, item) => sum + item.line_count, 0);
+  const totalChars = results.reduce((sum, item) => sum + item.char_count, 0);
   const totalWords = results.reduce((sum, item) => sum + item.word_count, 0);
+
+  const uniqueWordSet = new Set<string>();
+  let weightedLenSum = 0;
+  for (const item of results) {
+    weightedLenSum += item.avg_word_length * item.word_count;
+    for (const w of item.top_words) {
+      uniqueWordSet.add(w.word);
+    }
+  }
+  const totalUniqueWords = Math.max(
+    uniqueWordSet.size,
+    ...results.map((r) => r.unique_word_count)
+  );
+  const avgWordLength =
+    totalWords > 0 ? Number((weightedLenSum / totalWords).toFixed(2)) : 0;
+  const lexicalDiversityPct =
+    totalWords > 0
+      ? Number((Math.min(1, totalUniqueWords / totalWords) * 100).toFixed(1))
+      : 0;
+
   const topWordsGlobal = computeGlobalTopWords(results, 30);
 
   return {
     folder_path: folderPath,
     total_files: results.length,
+    total_bytes: totalBytes,
     total_lines: totalLines,
+    total_chars: totalChars,
     total_words: totalWords,
+    total_unique_words: totalUniqueWords,
+    avg_word_length: avgWordLength,
+    lexical_diversity_pct: lexicalDiversityPct,
     max_workers: maxWorkers,
     execution_time_ms: executionTimeMs,
     generated_at: new Date().toISOString(),

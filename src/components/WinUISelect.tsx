@@ -86,7 +86,7 @@ export function WinUISelect<T extends string>({
         <ul
           role="listbox"
           aria-labelledby={id}
-          className="winui-acrylic winui-popover absolute left-0 right-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-lg p-1"
+          className="winui-acrylic winui-popover absolute top-[calc(100%+6px)] right-0 left-0 z-40 overflow-hidden rounded-lg p-1"
         >
           {options.map((option) => {
             const isSelected = option.value === value;
@@ -107,7 +107,7 @@ export function WinUISelect<T extends string>({
                   {isSelected && (
                     <span
                       aria-hidden="true"
-                      className="absolute right-0 top-1/2 h-3.5 w-[3px] -translate-y-1/2 rounded-full bg-[#0067C0] dark:bg-[#4CC2FF]"
+                      className="absolute top-1/2 right-0 h-3.5 w-[3px] -translate-y-1/2 rounded-full bg-[#0067C0] dark:bg-[#4CC2FF]"
                     />
                   )}
                   <span className="truncate whitespace-nowrap">

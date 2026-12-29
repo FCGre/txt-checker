@@ -96,7 +96,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           />
           <span>تاریخچه تحلیل‌های ذخیره‌شده (آفلاین)</span>
           {items.length >= 2 && (
-            <span className="font-normal text-[11px] text-[#666C78] dark:text-[#9CA4B2]">
+            <span className="text-[11px] font-normal text-[#666C78] dark:text-[#9CA4B2]">
               — برای مقایسه ۲ مورد را انتخاب کنید
             </span>
           )}
@@ -133,9 +133,15 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                   </bdi>
                 </div>
                 <div className="mt-0.5 text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                  <span className="font-mono tabular-nums">{entry.totalFiles}</span> فایل
+                  <span className="font-mono tabular-nums">
+                    {entry.totalFiles}
+                  </span>{' '}
+                  فایل
                   <span aria-hidden="true"> · </span>
-                  <span className="font-mono tabular-nums">{entry.totalWords}</span> کلمه
+                  <span className="font-mono tabular-nums">
+                    {entry.totalWords}
+                  </span>{' '}
+                  کلمه
                   <span aria-hidden="true"> · </span>
                   <span>{formatSavedTime(entry.savedAt)}</span>
                 </div>
@@ -155,14 +161,19 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                         : 'text-[#6C727E] opacity-75 hover:bg-black/[0.06] hover:opacity-100 dark:text-[#9AA2B0] dark:hover:bg-white/[0.08]'
                     }`}
                   >
-                    <GitCompareArrows className="h-3.5 w-3.5" aria-hidden="true" />
+                    <GitCompareArrows
+                      className="h-3.5 w-3.5"
+                      aria-hidden="true"
+                    />
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={() => {
-                    setCompareIds((prev) => prev.filter((id) => id !== entry.id));
+                    setCompareIds((prev) =>
+                      prev.filter((id) => id !== entry.id)
+                    );
                     onRemove(entry.id);
                   }}
                   aria-label="حذف از تاریخچه"
@@ -185,11 +196,17 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 aria-hidden="true"
               />
               <span>مقایسه</span>
-              <bdi dir="ltr" className="font-mono text-[#565A62] dark:text-[#B4BAC4]">
+              <bdi
+                dir="ltr"
+                className="font-mono text-[#565A62] dark:text-[#B4BAC4]"
+              >
                 {diffResult.base.folderPath}
               </bdi>
               <span>→</span>
-              <bdi dir="ltr" className="font-mono text-[#0067C0] dark:text-[#4CC2FF]">
+              <bdi
+                dir="ltr"
+                className="font-mono text-[#0067C0] dark:text-[#4CC2FF]"
+              >
                 {diffResult.next.folderPath}
               </bdi>
             </div>
@@ -205,26 +222,42 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
 
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded border border-black/[0.06] bg-white/60 px-2 py-1.5 dark:border-white/[0.08] dark:bg-black/[0.2]">
-              <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">تغییر فایل‌ها</div>
-              <bdi dir="ltr" className="font-mono text-xs font-semibold tabular-nums">
+              <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
+                تغییر فایل‌ها
+              </div>
+              <bdi
+                dir="ltr"
+                className="font-mono text-xs font-semibold tabular-nums"
+              >
                 {formatDelta(diffResult.filesDelta)}
               </bdi>
             </div>
             <div className="rounded border border-black/[0.06] bg-white/60 px-2 py-1.5 dark:border-white/[0.08] dark:bg-black/[0.2]">
-              <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">تغییر خطوط</div>
-              <bdi dir="ltr" className="font-mono text-xs font-semibold tabular-nums">
+              <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
+                تغییر خطوط
+              </div>
+              <bdi
+                dir="ltr"
+                className="font-mono text-xs font-semibold tabular-nums"
+              >
                 {formatDelta(diffResult.linesDelta)}
               </bdi>
             </div>
             <div className="rounded border border-black/[0.06] bg-white/60 px-2 py-1.5 dark:border-white/[0.08] dark:bg-black/[0.2]">
-              <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">تغییر کلمات</div>
-              <bdi dir="ltr" className="font-mono text-xs font-semibold tabular-nums">
+              <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
+                تغییر کلمات
+              </div>
+              <bdi
+                dir="ltr"
+                className="font-mono text-xs font-semibold tabular-nums"
+              >
                 {formatDelta(diffResult.wordsDelta)}
               </bdi>
             </div>
           </div>
 
-          {(diffResult.addedWords.length > 0 || diffResult.removedWords.length > 0) && (
+          {(diffResult.addedWords.length > 0 ||
+            diffResult.removedWords.length > 0) && (
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px]">
               {diffResult.addedWords.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">

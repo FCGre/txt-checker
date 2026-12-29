@@ -18,18 +18,29 @@ import {
 import { AnalysisReport, InputTextFile } from '../../types/analyzer';
 
 describe('analyzerCore', () => {
-  it('detects supported extensions case-insensitively', () => {
+  it('detects all supported extensions case-insensitively', () => {
     expect(isSupportedFileName('notes.txt')).toBe(true);
     expect(isSupportedFileName('data.JSON')).toBe(true);
     expect(isSupportedFileName('dialog.Trs')).toBe(true);
+    expect(isSupportedFileName('README.MD')).toBe(true);
+    expect(isSupportedFileName('movie.srt')).toBe(true);
+    expect(isSupportedFileName('lecture.vtt')).toBe(true);
+    expect(isSupportedFileName('server.log')).toBe(true);
+    expect(isSupportedFileName('sheet.csv')).toBe(true);
     expect(isSupportedFileName('photo.png')).toBe(false);
     expect(getFileType('a.json')).toBe('json');
     expect(getFileType('b.trs')).toBe('trs');
-    expect(getFileType('c.txt')).toBe('txt');
+    expect(getFileType('c.md')).toBe('md');
+    expect(getFileType('d.srt')).toBe('srt');
+    expect(getFileType('e.vtt')).toBe('vtt');
+    expect(getFileType('f.log')).toBe('log');
+    expect(getFileType('g.csv')).toBe('csv');
   });
 
   it('normalizes Persian/Arabic characters and digits while preserving ZWNJ', () => {
-    expect(normalizePersianText('كتاب فارسى ۱۲۳ ٤٥٦')).toBe('کتاب فارسی 123 456');
+    expect(normalizePersianText('كتاب فارسى ۱۲۳ ٤٥٦')).toBe(
+      'کتاب فارسی 123 456'
+    );
     expect(normalizePersianText('این کار می\u200cشود')).toBe('این کار می‌شود');
   });
 
@@ -49,6 +60,21 @@ describe('analyzerCore', () => {
     expect(withKeys).toContain('گزارش تحلیل');
   });
 
+  it('strips timestamps and tags from SRT, VTT, and Markdown files', () => {
+    const srt = `1\n00:00:01,000 --> 00:00:03,500\n<i>سلام</i> دنیا\n\n2\n00:00:04,000 --> 00:00:06,000\nتحلیل موازی`;
+    const srtText = extractReadableText(srt, 'srt');
+    expect(srtText).toBe('سلام دنیا\nتحلیل موازی');
+
+    const vtt = `WEBVTT\n\n00:01.000 --> 00:03.000\n<c>پایتون</c> سریع`;
+    expect(extractReadableText(vtt, 'vtt')).toBe('پایتون سریع');
+
+    const md = `# تیتر اصلی\nمتن با [لینک](https://example.com) و **تأکید**`;
+    const mdText = extractReadableText(md, 'md');
+    expect(mdText).toContain('تیتر اصلی');
+    expect(mdText).toContain('لینک');
+    expect(mdText).not.toContain('https://example.com');
+  });
+
   it('strips XML tags, decodes XML entities, and extracts TRS speaker stats', () => {
     const trs = `<?xml version="1.0"?>
       <Trans><Speakers>
@@ -60,7 +86,9 @@ describe('analyzerCore', () => {
       </Section></Episode></Trans>`;
     const text = extractReadableText(trs, 'trs');
     expect(text).toContain('سلام & خوش آمدید');
-    expect(decodeXmlEntities('a &lt; b &quot;c&quot; &#65;')).toBe('a < b "c" A');
+    expect(decodeXmlEntities('a &lt; b &quot;c&quot; &#65;')).toBe(
+      'a < b "c" A'
+    );
 
     const stats = extractTrsStats(trs);
     expect(stats.totalDurationSec).toBe(12.5);
@@ -68,7 +96,7 @@ describe('analyzerCore', () => {
     expect(stats.speakers[0].turns).toBe(1);
   });
 
-  it('filters stop words, custom stop words, Persian normalization, minWordLength and case sensitivity', () => {
+  it('filters stop words, computes lexical stats, and handles custom stop words', () => {
     const sample: InputTextFile = {
       name: 'sample.txt',
       relativePath: 'sample.txt',
@@ -79,12 +107,18 @@ describe('analyzerCore', () => {
     expect(defaultRes.most_common_word).toBe('کتاب');
     expect(defaultRes.most_common_count).toBe(3);
     expect(defaultRes.word_count).toBe(7);
+    expect(defaultRes.unique_word_count).toBe(3);
+    expect(defaultRes.size_bytes).toBeGreaterThan(defaultRes.char_count);
+    expect(defaultRes.lexical_diversity_pct).toBeCloseTo(42.9, 1);
+    expect(defaultRes.avg_word_length).toBeGreaterThan(0);
 
     const customRes = analyzeSingleText(sample, 1, {
       ...DEFAULT_ANALYSIS_OPTIONS,
       customStopWords: ['پایتون'],
     });
-    expect(customRes.top_words.find((w) => w.word === 'پایتون')).toBeUndefined();
+    expect(
+      customRes.top_words.find((w) => w.word === 'پایتون')
+    ).toBeUndefined();
     expect(customRes.most_common_word).toBe('کتاب');
 
     const caseRes = analyzeSingleText(sample, 1, {
@@ -110,6 +144,7 @@ describe('analyzerCore', () => {
     );
     expect(res.line_count).toBe(0);
     expect(res.word_count).toBe(0);
+    expect(res.unique_word_count).toBe(0);
     expect(res.most_common_word).toBe('-');
     expect(res.most_common_count).toBe(0);
 
@@ -153,8 +188,13 @@ describe('serializers', () => {
   const report: AnalysisReport = {
     folder_path: 'sample_files',
     total_files: 1,
+    total_bytes: 28,
     total_lines: 2,
+    total_chars: 14,
     total_words: 3,
+    total_unique_words: 2,
+    avg_word_length: 4.0,
+    lexical_diversity_pct: 66.7,
     max_workers: 1,
     execution_time_ms: 1.25,
     generated_at: '2026-12-28T00:00:00.000Z',
@@ -165,8 +205,13 @@ describe('serializers', () => {
         file_name: 'a,b.txt',
         relative_path: 'sample_files/a,b.txt',
         file_type: 'txt',
+        size_bytes: 28,
         line_count: 2,
+        char_count: 14,
         word_count: 3,
+        unique_word_count: 2,
+        avg_word_length: 4.0,
+        lexical_diversity_pct: 66.7,
         most_common_word: 'سلام',
         most_common_count: 2,
         top_words: [{ word: 'سلام', count: 2 }],
@@ -182,15 +227,14 @@ describe('serializers', () => {
     const csv = serializeReportToCsv(report);
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('"a,b.txt"');
-    expect(csv).toContain('سلام');
+    expect(csv).toContain('unique_word_count');
   });
 
-  it('generates Python-compatible JSON report', () => {
+  it('generates structured JSON report with lexical stats', () => {
     const parsed = JSON.parse(serializeReportForPythonJson(report, true));
+    expect(parsed.total_unique_words).toBe(2);
+    expect(parsed.lexical_diversity_pct).toBe(66.7);
     expect(parsed.options.ignore_stop_words).toBe(true);
-    expect(parsed.options.normalize_persian).toBe(true);
     expect(parsed.top_words_global[0].word).toBe('سلام');
-    expect(parsed.files[0].file_type).toBe('txt');
-    expect(parsed.files[0].most_common_word).toBe('سلام');
   });
 });

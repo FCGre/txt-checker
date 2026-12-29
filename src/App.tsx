@@ -51,7 +51,7 @@ export default function App() {
       </div>
 
       {/* Authentic WinUI 3 Blurred TitleBar */}
-      <header className="winui-header-blur sticky top-0 z-30 flex h-12 items-center justify-between gap-4 border-b border-black/[0.06] px-4 dark:border-white/[0.07] lg:px-6">
+      <header className="winui-header-blur sticky top-0 z-30 flex h-12 items-center justify-between gap-4 border-b border-black/[0.06] px-4 lg:px-6 dark:border-white/[0.07]">
         <div className="flex min-w-0 items-center gap-2.5">
           {/* Minimal Fluent window icon */}
           <svg
@@ -92,7 +92,7 @@ export default function App() {
             />
           </svg>
 
-          <span className="font-display truncate whitespace-nowrap text-lg font-normal leading-none text-[#1A1A1A] dark:text-[#F5F5F5]">
+          <span className="font-display truncate text-lg leading-none font-normal whitespace-nowrap text-[#1A1A1A] dark:text-[#F5F5F5]">
             تحلیلگر موازی متن
           </span>
         </div>
@@ -104,7 +104,7 @@ export default function App() {
             type="button"
             onClick={() => setIsDark((prev) => !prev)}
             aria-label={isDark ? 'تغییر به حالت روشن' : 'تغییر به حالت تاریک'}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium"
+            className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap"
           >
             {isDark ? (
               <>
@@ -122,7 +122,7 @@ export default function App() {
       </header>
 
       {/* Main content area */}
-      <main className="winui-pane min-w-0 flex-1 border-t border-black/[0.075] px-4 py-5 shadow-[0_-1px_12px_rgba(0,0,0,0.03)] dark:border-white/[0.08] sm:px-6 lg:px-8 lg:py-7">
+      <main className="winui-pane min-w-0 flex-1 border-t border-black/[0.075] px-4 py-5 shadow-[0_-1px_12px_rgba(0,0,0,0.03)] sm:px-6 lg:px-8 lg:py-7 dark:border-white/[0.08]">
         <div className="mx-auto max-w-[1280px]">
           <AnalyzerView
             sourceFiles={analyzer.sourceFiles}

@@ -5,6 +5,8 @@ description = "Parallel text analyzer (.txt, .json, .trs) with WinUI 3 desktop U
 requires-python = ">=3.15"
 dependencies = [
     "win32more>=0.8",
+    "arabic-reshaper>=3.0.0",
+    "python-bidi>=0.6.0",
 ]
 
 [project.optional-dependencies]

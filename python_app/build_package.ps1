@@ -1,6 +1,6 @@
 param(
     [ValidateSet("winui3", "cli", "all")]
-    [string]$Target = "winui3"
+    [string]$Target = "all"
 )
 
 $ErrorActionPreference = "Stop"
@@ -17,17 +17,16 @@ pip install -r requirements.txt
 
 if ($Target -eq "winui3" -or $Target -eq "all") {
     Write-Host "Building WinUI 3 executable..." -ForegroundColor Green
-    pyinstaller --noconfirm --clean --onefile --noconsole `
-        --name "ParallelTextAnalyzer" `
-        --add-data "MainPage.xaml;." `
-        --collect-all win32more `
-        app_winui3.py
+    pyinstaller --noconfirm --clean ParallelTextAnalyzer.spec
 }
 
 if ($Target -eq "cli" -or $Target -eq "all") {
     Write-Host "Building Console executable..." -ForegroundColor Green
-    pyinstaller --noconfirm --clean --onefile --console `
+    pyinstaller --noconfirm --clean --onefile --console --noupx `
         --name "TextAnalyzerCLI" `
+        --hidden-import analyzer `
+        --collect-all arabic_reshaper `
+        --collect-all bidi `
         main_cli.py
 }
 

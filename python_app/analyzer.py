@@ -10,6 +10,7 @@ import csv
 import json
 import os
 import re
+import sys
 import time
 from typing import Callable, TypeVar
 
@@ -23,7 +24,8 @@ def measure_time(func: Callable[..., T]) -> Callable[..., tuple[T, float]]:
         start = time.perf_counter()
         result = func(*args, **kwargs)
         elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
-        print(f"⏱ زمان اجرای {func.__name__}: {elapsed_ms} میلی‌ثانیه")
+        if sys.stdout is not None:
+            print(f"زمان اجرای {func.__name__}: {elapsed_ms} میلی‌ثانیه")
         return result, elapsed_ms
 
     return wrapper

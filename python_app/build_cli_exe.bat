@@ -11,14 +11,28 @@ if errorlevel 1 (
     exit /b 1
 )
 
-python -m pip install --upgrade pyinstaller
+if not exist ".venv" (
+    echo [1/3] Creating virtual environment...
+    python -m venv .venv
+)
 
+call .venv\Scripts\activate.bat
+
+echo [2/3] Installing CLI dependencies...
+python -m pip install --upgrade pip
+pip install "arabic-reshaper>=3.0.0" "python-bidi>=0.6.0" "pyinstaller>=6.10"
+
+echo [3/3] Packaging CLI executable with PyInstaller...
 pyinstaller ^
     --noconfirm ^
     --clean ^
     --onefile ^
     --console ^
+    --noupx ^
     --name "TextAnalyzerCLI" ^
+    --hidden-import analyzer ^
+    --collect-all arabic_reshaper ^
+    --collect-all bidi ^
     main_cli.py
 
 echo.
