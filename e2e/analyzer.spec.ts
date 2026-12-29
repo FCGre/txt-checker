@@ -12,8 +12,8 @@ test.describe('تحلیلگر موازی متن — E2E', () => {
     // Verify smart auto worker badge appears
     await expect(page.getByText('ورکر خودکار:')).toBeVisible();
 
-    // Interactive format filter (.JSON)
-    await page.getByRole('button', { name: /\.JSON/i }).first().click();
+    // Interactive format filter (.JSON) — avoid matching the results.json download button
+    await page.getByRole('button', { name: 'فیلتر .JSON', exact: true }).click();
     await expect(page.getByText('articles_data.json').first()).toBeVisible();
 
     // Clear all filters button
@@ -69,7 +69,11 @@ test.describe('تحلیلگر موازی متن — E2E', () => {
     }
 
     // Ensure percentage and word count never collide in format share cards
-    const txtCard = page.getByRole('button', { name: /\.TXT/i }).nth(1);
+    const txtCard = page
+      .getByRole('button', { name: /\.TXT/i })
+      .filter({ hasText: 'کلمه' })
+      .first();
+    await expect(txtCard).toBeVisible();
     const cardText = await txtCard.innerText();
     expect(cardText).not.toMatch(/\d+%\d+/);
   });
