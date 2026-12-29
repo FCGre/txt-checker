@@ -1,10 +1,16 @@
-name: CI Quality Checks
+name: CI & Build
 
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   web-ci:
@@ -89,3 +95,56 @@ jobs:
 
       - name: Run Python parity tests (pytest)
         run: pytest -v
+
+  build-windows:
+    runs-on: windows-latest
+    needs: [web-ci, python-ci]
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Build web UI bundle
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) {
+            npm ci
+          } else {
+            npm install --no-audit --no-fund
+          }
+          npm run build
+
+      - name: Set up Python 3.15
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+          cache: 'pip'
+          cache-dependency-path: python_app/requirements.txt
+
+      - name: Build Desktop and CLI executables
+        working-directory: python_app
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pyinstaller --noconfirm --clean ParallelTextAnalyzer.spec
+          pyinstaller --noconfirm --clean --onefile --console --noupx `
+            --name "TextAnalyzerCLI" `
+            --hidden-import analyzer `
+            --collect-all arabic_reshaper `
+            --collect-all bidi `
+            main_cli.py
+
+      - name: Upload Windows .exe artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ParallelTextAnalyzer-Windows-EXE
+          path: python_app/dist/*.exe
+          if-no-files-found: error
