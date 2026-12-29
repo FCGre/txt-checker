@@ -22,7 +22,6 @@ updates:
         patterns:
           - "eslint*"
           - "@eslint/*"
-          - "typescript-eslint"
           - "oxlint"
           - "prettier*"
       testing:
