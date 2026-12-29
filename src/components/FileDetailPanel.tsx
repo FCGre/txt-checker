@@ -326,17 +326,20 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
               <button
                 type="button"
                 onClick={handleExportSingleJson}
-                className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium"
+                className="winui-btn-subtle inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded px-2 text-[11px] leading-none font-medium whitespace-nowrap"
               >
-                <Download className="h-3 w-3" aria-hidden="true" />
+                <Download className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>{t.fileJsonBtn}</span>
               </button>
               <button
                 type="button"
                 onClick={handleExportSingleCsv}
-                className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium"
+                className="winui-btn-subtle inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded px-2 text-[11px] leading-none font-medium whitespace-nowrap"
               >
-                <FileSpreadsheet className="h-3 w-3" aria-hidden="true" />
+                <FileSpreadsheet
+                  className="h-3 w-3 shrink-0"
+                  aria-hidden="true"
+                />
                 <span>{t.fileCsvBtn}</span>
               </button>
             </div>

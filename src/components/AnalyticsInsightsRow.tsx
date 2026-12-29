@@ -257,10 +257,10 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
             <button
               type="button"
               onClick={onDownloadGlobalWordsCsv}
-              className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium"
+              className="winui-btn-subtle inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded px-2 text-[11px] leading-none font-medium whitespace-nowrap"
               title={t.wordsCsvTitle}
             >
-              <Download className="h-3 w-3" aria-hidden="true" />
+              <Download className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>{t.wordsCsvBtn}</span>
             </button>
           )}

@@ -106,9 +106,9 @@ export default function App() {
             type="button"
             onClick={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
             aria-label={t.switchLangLabel}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap"
+            className="winui-btn-subtle inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 text-xs leading-none font-medium whitespace-nowrap"
           >
-            <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+            <Languages className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="font-mono">{t.switchLangShort}</span>
           </button>
 
@@ -116,16 +116,16 @@ export default function App() {
             type="button"
             onClick={() => setIsDark((prev) => !prev)}
             aria-label={isDark ? t.switchToLight : t.switchToDark}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap"
+            className="winui-btn-subtle inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-xs leading-none font-medium whitespace-nowrap"
           >
             {isDark ? (
               <>
-                <Sun className="h-3.5 w-3.5" aria-hidden="true" />
+                <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">{t.lightTheme}</span>
               </>
             ) : (
               <>
-                <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">{t.darkTheme}</span>
               </>
             )}

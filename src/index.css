@@ -17,7 +17,11 @@
   }
 
   html[lang='en'] {
+    --font-sans:
+      'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system,
+      BlinkMacSystemFont, sans-serif;
     direction: ltr;
+    font-family: var(--font-sans);
   }
 
   body {
@@ -80,6 +84,20 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  button {
+    line-height: 1.25;
+  }
+
+  button svg {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  html[lang='en'] button > span,
+  html[lang='en'] button > bdi {
+    text-box: trim-both cap alphabetic;
   }
 }
 

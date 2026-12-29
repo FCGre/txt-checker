@@ -675,9 +675,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             type="button"
             onClick={onRerun}
             disabled={sourceFiles.length === 0 || isRunning}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+            className="winui-btn-subtle inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-xs leading-none font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+            <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t.rerun}</span>
           </button>
 
@@ -685,19 +685,19 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             type="button"
             onClick={handleCopyJson}
             disabled={!exportTargetReport}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+            className="winui-btn-subtle inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-xs leading-none font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             {copiedJson ? (
               <>
                 <Check
-                  className="h-3.5 w-3.5 text-[#0F7B0F] dark:text-[#6CCB5F]"
+                  className="h-3.5 w-3.5 shrink-0 text-[#0F7B0F] dark:text-[#6CCB5F]"
                   aria-hidden="true"
                 />
                 <span>{t.copied}</span>
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   {t.copyJson}
                   {exportSuffix}
@@ -710,19 +710,19 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             type="button"
             onClick={handleCopyMarkdown}
             disabled={!exportTargetReport}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+            className="winui-btn-subtle inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-xs leading-none font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             {copiedMd ? (
               <>
                 <Check
-                  className="h-3.5 w-3.5 text-[#0F7B0F] dark:text-[#6CCB5F]"
+                  className="h-3.5 w-3.5 shrink-0 text-[#0F7B0F] dark:text-[#6CCB5F]"
                   aria-hidden="true"
                 />
                 <span>{t.copied}</span>
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   {t.copyMd}
                   {exportSuffix}
@@ -735,9 +735,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             type="button"
             onClick={handleDownloadMarkdown}
             disabled={!exportTargetReport}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+            className="winui-btn-subtle inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-xs leading-none font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <FileCode2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t.exportMd}</span>
           </button>
 
@@ -745,9 +745,12 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             type="button"
             onClick={handleDownloadCsv}
             disabled={!exportTargetReport}
-            className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+            className="winui-btn-subtle inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-xs leading-none font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+            <FileSpreadsheet
+              className="h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
             <span>
               {t.exportCsv}
               {exportSuffix}
@@ -758,9 +761,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             type="button"
             onClick={handleDownloadJson}
             disabled={!exportTargetReport}
-            className="winui-btn-accent inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-4 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
+            className="winui-btn-accent inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-md px-4 text-xs leading-none font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
               {t.exportJson}
               {exportSuffix}
@@ -776,7 +779,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <button
               type="button"
               onClick={handleOpenFolder}
-              className="winui-btn-accent inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0067C0] sm:w-auto"
+              className="winui-btn-accent inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm leading-none font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0067C0] sm:w-auto"
             >
               <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.selectFolder}</span>
@@ -785,7 +788,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <button
               type="button"
               onClick={() => handleOpenFiles(false)}
-              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
+              className="winui-btn-subtle inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 text-sm leading-none font-medium whitespace-nowrap sm:w-auto"
             >
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.selectSingleFile}</span>
@@ -794,7 +797,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <button
               type="button"
               onClick={() => handleOpenFiles(true)}
-              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
+              className="winui-btn-subtle inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 text-sm leading-none font-medium whitespace-nowrap sm:w-auto"
             >
               <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.selectMultipleFiles}</span>
@@ -803,7 +806,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <button
               type="button"
               onClick={() => setShowPasteModal(true)}
-              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
+              className="winui-btn-subtle inline-flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 text-sm leading-none font-medium whitespace-nowrap sm:w-auto"
             >
               <ClipboardPaste className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.pasteDirect}</span>
@@ -812,7 +815,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <button
               type="button"
               onClick={onLoadSamples}
-              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap sm:w-auto sm:border-transparent sm:bg-transparent sm:backdrop-blur-none sm:hover:bg-black/[0.045] sm:dark:border-transparent sm:dark:bg-transparent sm:dark:hover:bg-white/[0.065]"
+              className="winui-btn-subtle inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-sm leading-none font-medium whitespace-nowrap sm:w-auto sm:border-transparent sm:bg-transparent sm:backdrop-blur-none sm:hover:bg-black/[0.045] sm:dark:border-transparent sm:dark:bg-transparent sm:dark:hover:bg-white/[0.065]"
             >
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t.sampleFiles}</span>
@@ -822,13 +825,13 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowHistory((prev) => !prev)}
-                className={`inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors sm:w-auto ${
+                className={`inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 text-sm leading-none font-medium whitespace-nowrap transition-colors sm:w-auto ${
                   showHistory
                     ? 'border-[#0067C0]/30 bg-[#0067C0]/10 text-[#005BA9] dark:border-[#4CC2FF]/35 dark:bg-[#4CC2FF]/15 dark:text-[#4CC2FF]'
                     : 'border-black/[0.08] text-[#5C616B] hover:bg-black/[0.045] sm:border-transparent dark:border-white/[0.08] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] sm:dark:border-transparent'
                 }`}
               >
-                <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <History className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{t.historyBtn(history.length)}</span>
               </button>
             )}
@@ -842,12 +845,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
                   setCheckedPaths(new Set());
                   onClear();
                 }}
-                className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-md border border-black/[0.08] px-2.5 py-2 text-xs font-medium whitespace-nowrap text-[#5C616B] transition-colors hover:bg-black/[0.045] hover:text-[#1A1A1A] sm:w-auto sm:border-transparent dark:border-white/[0.08] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] dark:hover:text-[#FFFFFF] sm:dark:border-transparent"
+                className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md border border-black/[0.08] px-3 text-sm leading-none font-medium whitespace-nowrap text-[#5C616B] transition-colors hover:bg-black/[0.045] hover:text-[#1A1A1A] sm:w-auto sm:border-transparent dark:border-white/[0.08] dark:text-[#AEB5C2] dark:hover:bg-white/[0.06] dark:hover:text-[#FFFFFF] sm:dark:border-transparent"
               >
-                <RotateCcw
-                  className="h-3.5 w-3.5 shrink-0"
-                  aria-hidden="true"
-                />
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{t.clear}</span>
               </button>
             )}
