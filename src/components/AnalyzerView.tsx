@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Upload,
 } from 'lucide-react';
+import { AppLang, localizeWorkerReason, Messages } from '../i18n';
 import {
   AnalysisOptions,
   AnalysisProgress,
@@ -54,6 +55,8 @@ const ACCEPT_EXTENSIONS =
   '.txt,.json,.trs,.md,.srt,.vtt,.log,.csv,text/plain,application/json,text/xml,application/xml,text/markdown,text/csv';
 
 interface AnalyzerViewProps {
+  lang: AppLang;
+  t: Messages;
   sourceFiles: InputTextFile[];
   folderName: string;
   isSampleData: boolean;
@@ -86,13 +89,15 @@ interface AnalyzerViewProps {
   onNotify: (tone: ToastTone, text: string) => void;
 }
 
-function formatEta(etaMs: number | null): string | null {
+function formatEta(etaMs: number | null, t: Messages): string | null {
   if (etaMs === null || etaMs < 100) return null;
   if (etaMs < 1000) return `~${Math.round(etaMs)} ms`;
-  return `~${(etaMs / 1000).toFixed(1)} ثانیه`;
+  return t.etaSeconds((etaMs / 1000).toFixed(1));
 }
 
 export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
+  lang,
+  t,
   sourceFiles,
   folderName,
   isSampleData,
@@ -173,10 +178,8 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       );
 
       if (supportedFiles.length === 0) {
-        const msg =
-          'هیچ فایل پشتیبانی‌شده‌ای (.txt .json .trs .md .srt .vtt .log یا .csv) پیدا نشد.';
-        setLocalError(msg);
-        onNotify('error', msg);
+        setLocalError(t.noSupportedFiles);
+        onNotify('error', t.noSupportedFiles);
         return;
       }
 
@@ -200,8 +203,8 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       } catch (err) {
         const msg =
           err instanceof Error
-            ? `خطا در خواندن فایل‌ها: ${err.message}`
-            : 'خطا در خواندن فایل‌های انتخاب‌شده رخ داد.';
+            ? `${t.readErrorPrefix} ${err.message}`
+            : t.readErrorFallback;
         setLocalError(msg);
         onNotify('error', msg);
         onClear();
@@ -213,16 +216,16 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         ? firstRel.split('/')[0]
         : loaded.length === 1
           ? loaded[0].name
-          : `انتخاب دستی (${loaded.length} فایل)`;
+          : t.manualSelection(loaded.length);
 
       setSelectedFilePath(null);
       setFormatFilter(null);
       setWordFilter(null);
       setCheckedPaths(new Set());
       onSelectFiles(loaded, detectedFolder, false);
-      onNotify('info', `${loaded.length} فایل برای تحلیل موازی بارگذاری شد.`);
+      onNotify('info', t.filesLoadedToast(loaded.length));
     },
-    [onClear, onNotify, onReadingProgress, onSelectFiles]
+    [onClear, onNotify, onReadingProgress, onSelectFiles, t]
   );
 
   // Full-viewport drag-and-drop listener with depth counter to eliminate flicker
@@ -292,10 +295,8 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
   ) => {
     if (!picked) return;
     if (picked.files.length === 0) {
-      const msg =
-        'هیچ فایل پشتیبانی‌شده‌ای (.txt .json .trs .md .srt .vtt .log یا .csv) پیدا نشد.';
-      setLocalError(msg);
-      onNotify('error', msg);
+      setLocalError(t.noSupportedFiles);
+      onNotify('error', t.noSupportedFiles);
       return;
     }
     setLocalError(null);
@@ -304,10 +305,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     setWordFilter(null);
     setCheckedPaths(new Set());
     onSelectFiles(picked.files, picked.folderName, false);
-    onNotify(
-      'info',
-      `${picked.files.length} فایل برای تحلیل موازی بارگذاری شد.`
-    );
+    onNotify('info', t.filesLoadedToast(picked.files.length));
   };
 
   const handleOpenFolder = () => {
@@ -341,7 +339,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     setWordFilter(null);
     setCheckedPaths(new Set());
     onSelectFiles([{ name, relativePath: name, content }], name, false);
-    onNotify('success', `متن مستقیم «${name}» تحلیل شد.`);
+    onNotify('success', t.pasteSuccessToast(name));
   };
 
   const handleSortDropdownChange = (nextKey: SortKey) => {
@@ -374,10 +372,10 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
     } catch (err) {
       return {
         compiledRegex: null,
-        regexError: err instanceof Error ? err.message : 'الگوی نامعتبر',
+        regexError: err instanceof Error ? err.message : t.previewRegexInvalid,
       };
     }
-  }, [deferredSearch, useRegexSearch]);
+  }, [deferredSearch, useRegexSearch, t.previewRegexInvalid]);
 
   const filteredAndSortedFiles = useMemo(() => {
     if (!report) return [];
@@ -492,9 +490,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         true
       );
       triggerBlobDownload(blob, 'results.json');
-      onNotify('success', `فایل results.json${exportSuffix} دانلود شد.`);
+      onNotify('success', t.downloadJsonToast(exportSuffix));
     } catch {
-      onNotify('error', 'خطا در ساخت فایل خروجی JSON رخ داد.');
+      onNotify('error', t.exportJsonError);
     }
   };
 
@@ -507,9 +505,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         true
       );
       triggerBlobDownload(blob, 'results.csv');
-      onNotify('success', `فایل اکسل results.csv${exportSuffix} دانلود شد.`);
+      onNotify('success', t.downloadCsvToast(exportSuffix));
     } catch {
-      onNotify('error', 'خطا در ساخت فایل خروجی CSV رخ داد.');
+      onNotify('error', t.exportCsvError);
     }
   };
 
@@ -522,9 +520,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         true
       );
       triggerBlobDownload(blob, 'report.md');
-      onNotify('success', `خلاصه گزارش report.md${exportSuffix} دانلود شد.`);
+      onNotify('success', t.downloadMdToast(exportSuffix));
     } catch {
-      onNotify('error', 'خطا در ساخت فایل خروجی Markdown رخ داد.');
+      onNotify('error', t.exportMdError);
     }
   };
 
@@ -535,7 +533,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         serializeReportToMarkdown(exportTargetReport)
       );
       setCopiedMd(true);
-      onNotify('success', `خلاصه Markdown${exportSuffix} کپی شد.`);
+      onNotify('success', t.copyMdToast(exportSuffix));
       if (copyMdTimerRef.current !== null) {
         window.clearTimeout(copyMdTimerRef.current);
       }
@@ -544,7 +542,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         copyMdTimerRef.current = null;
       }, 1800);
     } catch {
-      onNotify('error', 'امکان کپی خودکار در کلیپ‌بورد وجود ندارد.');
+      onNotify('error', t.clipboardError);
     }
   };
 
@@ -557,9 +555,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         true
       );
       triggerBlobDownload(blob, 'top_words.csv');
-      onNotify('success', `فایل فراوانی کلمات کل${exportSuffix} دانلود شد.`);
+      onNotify('success', t.downloadWordsCsvToast(exportSuffix));
     } catch {
-      onNotify('error', 'خطا در ساخت فایل فراوانی کلمات رخ داد.');
+      onNotify('error', t.exportWordsError);
     }
   };
 
@@ -570,7 +568,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         serializeReportForPythonJson(exportTargetReport, true)
       );
       setCopiedJson(true);
-      onNotify('success', `خروجی JSON${exportSuffix} در کلیپ‌بورد کپی شد.`);
+      onNotify('success', t.copyJsonToast(exportSuffix));
       if (copyJsonTimerRef.current !== null) {
         window.clearTimeout(copyJsonTimerRef.current);
       }
@@ -579,11 +577,12 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
         copyJsonTimerRef.current = null;
       }, 1800);
     } catch {
-      onNotify('error', 'امکان کپی خودکار در کلیپ‌بورد وجود ندارد.');
+      onNotify('error', t.clipboardError);
     }
   };
 
   const combinedError = localError || errorMessage;
+  const workerReasonLabel = localizeWorkerReason(workerAllocation.reason, lang);
   const progressPct =
     progress.phase === 'reading' &&
     progress.totalBytes &&
@@ -595,11 +594,12 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       : progress.total > 0
         ? Math.min(100, Math.round((progress.done / progress.total) * 100))
         : 0;
-  const etaLabel = formatEta(progress.etaMs);
+  const etaLabel = formatEta(progress.etaMs, t);
 
   return (
     <div className="winui-enter space-y-5">
       <PasteTextModal
+        t={t}
         open={showPasteModal}
         onClose={() => setShowPasteModal(false)}
         onAnalyze={handlePasteAnalyze}
@@ -617,10 +617,10 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               aria-hidden="true"
             />
             <div className="font-display text-2xl font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
-              فایل‌ها را اینجا رها کنید
+              {t.dropTitle}
             </div>
             <p className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-              پشتیبانی از{' '}
+              {t.dropSubtitle}{' '}
               <bdi dir="ltr" className="font-mono">
                 .txt .json .trs .md .srt .vtt .log .csv
               </bdi>
@@ -658,15 +658,14 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="font-display text-3xl leading-tight font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
-            تحلیلگر موازی فایل‌های متنی
+            {t.pageHeading}
           </h1>
           <p className="mt-1 text-sm leading-7 text-[#565A62] dark:text-[#B8BDC7]">
-            پوشه، فایل‌های{' '}
+            {t.pageSubtitleBefore}{' '}
             <bdi dir="ltr" className="font-mono">
               .txt .json .trs .md .srt .vtt .log .csv
             </bdi>{' '}
-            یا متن مستقیم را وارد کنید تا آمار خطوط، کلمات و تنوع واژگانی محاسبه
-            شود.
+            {t.pageSubtitleAfter}
           </p>
         </div>
 
@@ -679,7 +678,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>تحلیل مجدد</span>
+            <span>{t.rerun}</span>
           </button>
 
           <button
@@ -694,12 +693,15 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
                   className="h-3.5 w-3.5 text-[#0F7B0F] dark:text-[#6CCB5F]"
                   aria-hidden="true"
                 />
-                <span>کپی شد</span>
+                <span>{t.copied}</span>
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>کپی JSON{exportSuffix}</span>
+                <span>
+                  {t.copyJson}
+                  {exportSuffix}
+                </span>
               </>
             )}
           </button>
@@ -716,12 +718,15 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
                   className="h-3.5 w-3.5 text-[#0F7B0F] dark:text-[#6CCB5F]"
                   aria-hidden="true"
                 />
-                <span>کپی شد</span>
+                <span>{t.copied}</span>
               </>
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>کپی MD{exportSuffix}</span>
+                <span>
+                  {t.copyMd}
+                  {exportSuffix}
+                </span>
               </>
             )}
           </button>
@@ -733,7 +738,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>report.md</span>
+            <span>{t.exportMd}</span>
           </button>
 
           <button
@@ -743,7 +748,10 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             className="winui-btn-subtle inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>CSV{exportSuffix}</span>
+            <span>
+              {t.exportCsv}
+              {exportSuffix}
+            </span>
           </button>
 
           <button
@@ -753,7 +761,10 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             className="winui-btn-accent inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-4 py-2 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>results.json{exportSuffix}</span>
+            <span>
+              {t.exportJson}
+              {exportSuffix}
+            </span>
           </button>
         </div>
       </div>
@@ -768,7 +779,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               className="winui-btn-accent inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0067C0] sm:w-auto"
             >
               <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>انتخاب پوشه</span>
+              <span>{t.selectFolder}</span>
             </button>
 
             <button
@@ -777,7 +788,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
             >
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>انتخاب فایل تکی</span>
+              <span>{t.selectSingleFile}</span>
             </button>
 
             <button
@@ -786,7 +797,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
             >
               <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>انتخاب چند فایل</span>
+              <span>{t.selectMultipleFiles}</span>
             </button>
 
             <button
@@ -795,16 +806,16 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap sm:w-auto"
             >
               <ClipboardPaste className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>متن مستقیم</span>
+              <span>{t.pasteDirect}</span>
             </button>
 
             <button
               type="button"
               onClick={onLoadSamples}
-              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap sm:w-auto sm:border-transparent sm:bg-transparent sm:shadow-none sm:backdrop-blur-none sm:hover:bg-black/[0.045] sm:dark:border-transparent sm:dark:bg-transparent sm:dark:hover:bg-white/[0.065]"
+              className="winui-btn-subtle inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap sm:w-auto sm:border-transparent sm:bg-transparent sm:backdrop-blur-none sm:hover:bg-black/[0.045] sm:dark:border-transparent sm:dark:bg-transparent sm:dark:hover:bg-white/[0.065]"
             >
               <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>فایل‌های نمونه</span>
+              <span>{t.sampleFiles}</span>
             </button>
 
             {history.length > 0 && (
@@ -818,7 +829,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
                 }`}
               >
                 <History className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>تاریخچه ({history.length})</span>
+                <span>{t.historyBtn(history.length)}</span>
               </button>
             )}
 
@@ -837,13 +848,13 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
                   className="h-3.5 w-3.5 shrink-0"
                   aria-hidden="true"
                 />
-                <span>پاک کردن</span>
+                <span>{t.clear}</span>
               </button>
             )}
           </div>
 
           <div
-            title={`${workerAllocation.reason} (${workerAllocation.cpuCores} هسته منطقی شناسایی شد)`}
+            title={t.coresTooltip(workerReasonLabel, workerAllocation.cpuCores)}
             className="flex items-center gap-2.5 rounded-md border border-black/[0.08] bg-black/[0.03] px-3 py-1.5 text-xs dark:border-white/[0.09] dark:bg-white/[0.04]"
           >
             <Cpu
@@ -852,55 +863,51 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             />
             <div className="leading-snug">
               <div className="flex items-center gap-1.5 text-[#1A1A1A] dark:text-[#F0F2F5]">
-                <span>ورکر خودکار:</span>
+                <span>{t.autoWorkers}</span>
                 <span className="font-mono font-semibold text-[#0067C0] tabular-nums dark:text-[#4CC2FF]">
                   {workerAllocation.workers}
                 </span>
                 <span className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                  از{' '}
-                  <span className="font-mono tabular-nums">
-                    {workerAllocation.cpuCores}
-                  </span>{' '}
-                  هسته
+                  {t.ofCores(workerAllocation.cpuCores)}
                 </span>
               </div>
               <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                {workerAllocation.reason}
+                {workerReasonLabel}
               </div>
             </div>
           </div>
         </div>
 
         <AnalysisFiltersBar
+          t={t}
           options={options}
           onOptionsChange={onOptionsChange}
         />
 
         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-black/[0.06] pt-2.5 text-xs text-[#565A62] dark:border-white/[0.07] dark:text-[#B4BAC4]">
-          <span>منبع فعلی:</span>
+          <span>{t.currentSource}</span>
           <bdi
             dir="ltr"
             className="font-mono font-medium text-[#1A1A1A] dark:text-[#F0F0F0]"
           >
-            {folderName || 'انتخاب نشده'}
+            {folderName || t.notSelected}
           </bdi>
           {sourceFiles.length > 0 && (
             <>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">
-                {sourceFiles.length}
-              </span>{' '}
-              فایل
+                {t.filesCount(sourceFiles.length)}
+              </span>
             </>
           )}
           {isSampleData && sourceFiles.length > 0 && (
             <>
               <span aria-hidden="true">·</span>
-              <span>فایل‌های نمونه</span>
+              <span>{t.sampleBadge}</span>
             </>
           )}
           <span aria-hidden="true">·</span>
-          <span>رها کردن فایل در هر جای صفحه پشتیبانی می‌شود</span>
+          <span>{t.dragDropHint}</span>
         </div>
 
         {combinedError && (
@@ -914,8 +921,8 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#565A62] dark:text-[#B4BAC4]">
               <span>
                 {progress.phase === 'reading'
-                  ? 'در حال خواندن فایل‌ها...'
-                  : 'در حال پردازش موازی فایل‌ها...'}
+                  ? t.readingFiles
+                  : t.processingFiles}
               </span>
               <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
                 {progress.phase === 'reading' &&
@@ -926,7 +933,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
                       {formatBytes(progress.totalBytes)}
                     </bdi>
                   )}
-                {etaLabel && <span>{etaLabel} باقی‌مانده</span>}
+                {etaLabel && <span>{t.etaRemaining(etaLabel)}</span>}
                 <span>
                   {progress.done} / {progress.total}
                 </span>
@@ -940,7 +947,9 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.12]">
               <div
-                className="h-full origin-right bg-[#0067C0] transition-transform duration-150 dark:bg-[#4CC2FF]"
+                className={`h-full bg-[#0067C0] transition-transform duration-150 dark:bg-[#4CC2FF] ${
+                  lang === 'en' ? 'origin-left' : 'origin-right'
+                }`}
                 style={{
                   transform: `scaleX(${progressPct / 100})`,
                 }}
@@ -952,6 +961,8 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
 
       {showHistory && (
         <HistoryDrawer
+          lang={lang}
+          t={t}
           items={history}
           onRestore={(entry) => {
             onRestoreHistory(entry);
@@ -960,21 +971,22 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             setFormatFilter(null);
             setWordFilter(null);
             setCheckedPaths(new Set());
-            onNotify('info', `گزارش «${entry.folderPath}» بازیابی شد.`);
+            onNotify('info', t.historyRestoredToast(entry.folderPath));
           }}
           onRemove={onRemoveHistoryItem}
           onClearAll={() => {
             onClearHistory();
             setShowHistory(false);
-            onNotify('info', 'تاریخچه تحلیل‌ها پاک شد.');
+            onNotify('info', t.historyClearedToast);
           }}
         />
       )}
 
-      {report && <KpiSummaryRow report={report} />}
+      {report && <KpiSummaryRow t={t} report={report} />}
 
       {report && report.files.length > 0 && (
         <AnalyticsInsightsRow
+          t={t}
           report={report}
           activeFormat={formatFilter}
           activeWordFilter={wordFilter}
@@ -995,11 +1007,10 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
             aria-hidden="true"
           />
           <h2 className="font-display mt-3 text-xl font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
-            هنوز فایلی تحلیل نشده است
+            {t.emptyTitle}
           </h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-[#565A62] dark:text-[#B8BDC7]">
-            یک پوشه یا فایل متنی انتخاب کنید، متن را مستقیم بچسبانید یا روی
-            فایل‌های نمونه تست بگیرید.
+            {t.emptySubtitle}
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
@@ -1007,20 +1018,21 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
               onClick={() => setShowPasteModal(true)}
               className="winui-btn-subtle cursor-pointer rounded-md px-4 py-2 text-sm font-medium"
             >
-              ورود متن مستقیم
+              {t.enterDirectText}
             </button>
             <button
               type="button"
               onClick={onLoadSamples}
               className="winui-btn-accent cursor-pointer rounded-md px-4 py-2 text-sm font-medium"
             >
-              بارگذاری فایل‌های نمونه
+              {t.loadSamples}
             </button>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12 xl:items-start">
           <ResultsDataGrid
+            t={t}
             totalFilesCount={report.files.length}
             filteredFiles={filteredAndSortedFiles}
             searchQuery={searchQuery}
@@ -1045,7 +1057,7 @@ export const AnalyzerView: React.FC<AnalyzerViewProps> = ({
           />
 
           {activeDetail && (
-            <FileDetailPanel file={activeDetail} onNotify={onNotify} />
+            <FileDetailPanel t={t} file={activeDetail} onNotify={onNotify} />
           )}
         </div>
       )}

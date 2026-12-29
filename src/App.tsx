@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
+import { Languages, Moon, Sun } from 'lucide-react';
 import { AnalyzerView } from './components/AnalyzerView';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { ToastHost, ToastMessage, ToastTone } from './components/ToastHost';
 import { useParallelAnalyzer } from './hooks/useParallelAnalyzer';
+import { AppLang, getMessages, loadSavedLang, saveLang } from './i18n';
 
 export default function App() {
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -16,6 +17,8 @@ export default function App() {
     }
   });
 
+  const [lang, setLang] = useState<AppLang>(() => loadSavedLang());
+  const t = getMessages(lang);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const analyzer = useParallelAnalyzer();
 
@@ -55,6 +58,18 @@ export default function App() {
     }
   }, [isDark]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    root.lang = lang;
+    root.dir = lang === 'en' ? 'ltr' : 'rtl';
+    saveLang(lang);
+    document.title = t.appTitle;
+    const setNativeTitle = window.pywebview?.api?.set_window_title;
+    if (setNativeTitle) {
+      void setNativeTitle(t.appTitle).catch(() => {});
+    }
+  }, [lang, t.appTitle]);
+
   return (
     <div className="relative flex min-h-screen flex-col text-[#1A1A1A] dark:text-[#F5F5F5]">
       {/* Fixed drifting Mica ambient backdrop layers (full blur preserved) */}
@@ -69,68 +84,49 @@ export default function App() {
       {/* Authentic WinUI 3 Blurred TitleBar */}
       <header className="winui-header-blur sticky top-0 z-30 flex h-12 items-center justify-between gap-4 border-b border-black/[0.06] px-4 lg:px-6 dark:border-white/[0.07]">
         <div className="flex min-w-0 items-center gap-2.5">
-          {/* Minimal Fluent window icon */}
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
+          {/* Custom flat 2D app emblem matching taskbar icon */}
+          <img
+            src="/icon.svg"
+            alt=""
+            width={22}
+            height={22}
             aria-hidden="true"
-            className="shrink-0 text-[#0067C0] dark:text-[#4CC2FF]"
-          >
-            <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" />
-            <rect
-              x="13"
-              y="3"
-              width="8"
-              height="8"
-              rx="2"
-              fill="currentColor"
-              opacity="0.65"
-            />
-            <rect
-              x="3"
-              y="13"
-              width="8"
-              height="8"
-              rx="2"
-              fill="currentColor"
-              opacity="0.65"
-            />
-            <rect
-              x="13"
-              y="13"
-              width="8"
-              height="8"
-              rx="2"
-              fill="currentColor"
-              opacity="0.35"
-            />
-          </svg>
+            className="h-[22px] w-[22px] shrink-0 rounded-[5px]"
+          />
 
           <span className="font-display truncate text-lg leading-none font-normal whitespace-nowrap text-[#1A1A1A] dark:text-[#F5F5F5]">
-            تحلیلگر موازی متن
+            {t.appTitle}
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <PWAInstallButton />
+          <PWAInstallButton t={t} />
+
+          <button
+            type="button"
+            onClick={() => setLang((prev) => (prev === 'fa' ? 'en' : 'fa'))}
+            aria-label={t.switchLangLabel}
+            className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap"
+          >
+            <Languages className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="font-mono">{t.switchLangShort}</span>
+          </button>
 
           <button
             type="button"
             onClick={() => setIsDark((prev) => !prev)}
-            aria-label={isDark ? 'تغییر به حالت روشن' : 'تغییر به حالت تاریک'}
+            aria-label={isDark ? t.switchToLight : t.switchToDark}
             className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap"
           >
             {isDark ? (
               <>
                 <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">حالت روشن</span>
+                <span className="hidden sm:inline">{t.lightTheme}</span>
               </>
             ) : (
               <>
                 <Moon className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">حالت تاریک</span>
+                <span className="hidden sm:inline">{t.darkTheme}</span>
               </>
             )}
           </button>
@@ -141,6 +137,8 @@ export default function App() {
       <main className="winui-pane min-w-0 flex-1 border-t border-black/[0.075] px-4 py-5 sm:px-6 lg:px-8 lg:py-7 dark:border-white/[0.08]">
         <div className="mx-auto max-w-[1280px]">
           <AnalyzerView
+            lang={lang}
+            t={t}
             sourceFiles={analyzer.sourceFiles}
             folderName={analyzer.folderName}
             isSampleData={analyzer.isSampleData}
@@ -165,8 +163,8 @@ export default function App() {
         </div>
       </main>
 
-      <ToastHost toast={toast} onDismiss={() => setToast(null)} />
-      <OfflineIndicator />
+      <ToastHost toast={toast} onDismiss={() => setToast(null)} t={t} />
+      <OfflineIndicator t={t} />
     </div>
   );
 }

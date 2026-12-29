@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download, WifiOff, X } from 'lucide-react';
+import { Messages } from '../i18n';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -63,7 +64,7 @@ export function usePWAInstall() {
   };
 }
 
-export const PWAInstallButton: React.FC = () => {
+export const PWAInstallButton: React.FC<{ t: Messages }> = ({ t }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
@@ -86,8 +87,8 @@ export const PWAInstallButton: React.FC = () => {
         className="winui-btn-accent inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap"
       >
         <Download className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">نصب برنامه</span>
-        <span className="sm:hidden">نصب</span>
+        <span className="hidden sm:inline">{t.installApp}</span>
+        <span className="sm:hidden">{t.installShort}</span>
       </button>
     );
   }
@@ -101,38 +102,38 @@ export const PWAInstallButton: React.FC = () => {
           className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap"
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>نصب</span>
+          <span>{t.installShort}</span>
         </button>
 
         {showIOSGuide && (
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="راهنمای نصب روی آیفون و آیپد"
+            aria-label={t.iosGuideAria}
             onClick={() => setShowIOSGuide(false)}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="winui-acrylic winui-popover w-full max-w-sm space-y-3 rounded-xl p-5 text-right"
+              className="winui-acrylic winui-popover w-full max-w-sm space-y-3 rounded-xl p-5 text-start"
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
-                  نصب روی آیفون و آیپد
+                  {t.iosGuideTitle}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  aria-label="بستن"
+                  aria-label={t.close}
                   className="cursor-pointer rounded p-1 text-[#565A62] hover:bg-black/[0.06] dark:text-[#B4BAC4] dark:hover:bg-white/[0.08]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
               <ol className="list-decimal space-y-1.5 ps-5 text-xs leading-6 text-[#3F434A] dark:text-[#CDD2DC]">
-                <li>دکمه اشتراک‌گذاری (Share) را در نوار Safari بزنید.</li>
-                <li>گزینه Add to Home Screen را انتخاب کنید.</li>
-                <li>روی Add بزنید تا برنامه به‌صورت آفلاین در دسترس باشد.</li>
+                <li>{t.iosStep1}</li>
+                <li>{t.iosStep2}</li>
+                <li>{t.iosStep3}</li>
               </ol>
             </div>
           </div>
@@ -144,7 +145,7 @@ export const PWAInstallButton: React.FC = () => {
   return null;
 };
 
-export const OfflineIndicator: React.FC = () => {
+export const OfflineIndicator: React.FC<{ t: Messages }> = ({ t }) => {
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -165,10 +166,10 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="winui-acrylic fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg border border-[#9D5D00]/35 px-3.5 py-2 text-xs font-medium text-[#7A4600] dark:border-[#F7B955]/40 dark:text-[#FCE1A6]"
+      className="winui-acrylic fixed end-4 bottom-4 z-50 flex items-center gap-2 rounded-lg border border-[#9D5D00]/35 px-3.5 py-2 text-xs font-medium text-[#7A4600] dark:border-[#F7B955]/40 dark:text-[#FCE1A6]"
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>حالت آفلاین — تمام پردازش‌ها بدون اینترنت فعال هستند.</span>
+      <span>{t.offlineBanner}</span>
     </div>
   );
 };

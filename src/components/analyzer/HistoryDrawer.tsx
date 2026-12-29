@@ -1,18 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { GitCompareArrows, History, Trash2, X } from 'lucide-react';
+import { AppLang, Messages } from '../../i18n';
 import { computeGlobalTopWords } from '../../utils/analyzerCore';
 import { HistoryEntry } from '../../utils/historyStore';
 
 interface HistoryDrawerProps {
+  lang: AppLang;
+  t: Messages;
   items: HistoryEntry[];
   onRestore: (entry: HistoryEntry) => void;
   onRemove: (id: string) => void;
   onClearAll: () => void;
 }
 
-function formatSavedTime(iso: string): string {
+function formatSavedTime(iso: string, lang: AppLang): string {
   try {
-    return new Intl.DateTimeFormat('fa-IR', {
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'fa-IR', {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -29,6 +32,8 @@ function formatDelta(val: number): string {
 }
 
 export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
+  lang,
+  t,
   items,
   onRestore,
   onRemove,
@@ -94,10 +99,10 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             className="h-3.5 w-3.5 text-[#0067C0] dark:text-[#4CC2FF]"
             aria-hidden="true"
           />
-          <span>تاریخچه تحلیل‌های ذخیره‌شده (آفلاین)</span>
+          <span>{t.historyTitle}</span>
           {items.length >= 2 && (
             <span className="text-[11px] font-normal text-[#666C78] dark:text-[#9CA4B2]">
-              — برای مقایسه ۲ مورد را انتخاب کنید
+              {t.historyCompareHint}
             </span>
           )}
         </div>
@@ -106,7 +111,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           onClick={onClearAll}
           className="cursor-pointer text-[11px] text-[#5C616B] transition-colors hover:text-[#C42B1C] dark:text-[#AEB5C2] dark:hover:text-[#FF99A4]"
         >
-          پاک‌سازی همه
+          {t.historyClearAll}
         </button>
       </div>
 
@@ -125,7 +130,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onRestore(entry)}
-                className="min-w-0 flex-1 cursor-pointer text-right"
+                className="min-w-0 flex-1 cursor-pointer text-start"
               >
                 <div className="truncate text-xs font-medium text-[#1A1A1A] dark:text-[#F2F2F2]">
                   <bdi dir="ltr" className="font-mono">
@@ -134,16 +139,15 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 </div>
                 <div className="mt-0.5 text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
                   <span className="font-mono tabular-nums">
-                    {entry.totalFiles}
-                  </span>{' '}
-                  فایل
+                    {t.filesCount(entry.totalFiles)}
+                  </span>
                   <span aria-hidden="true"> · </span>
                   <span className="font-mono tabular-nums">
                     {entry.totalWords}
                   </span>{' '}
-                  کلمه
+                  {t.wordUnit}
                   <span aria-hidden="true"> · </span>
-                  <span>{formatSavedTime(entry.savedAt)}</span>
+                  <span>{formatSavedTime(entry.savedAt, lang)}</span>
                 </div>
               </button>
 
@@ -153,8 +157,8 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                     type="button"
                     onClick={() => toggleCompare(entry.id)}
                     aria-pressed={isCompared}
-                    aria-label="انتخاب برای مقایسه"
-                    title="انتخاب برای مقایسه"
+                    aria-label={t.historyCompareSelectAria}
+                    title={t.historyCompareSelectAria}
                     className={`cursor-pointer rounded p-1 transition-colors ${
                       isCompared
                         ? 'bg-[#0067C0]/15 text-[#0067C0] dark:bg-[#4CC2FF]/20 dark:text-[#4CC2FF]'
@@ -176,7 +180,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                     );
                     onRemove(entry.id);
                   }}
-                  aria-label="حذف از تاریخچه"
+                  aria-label={t.historyRemoveAria}
                   className="cursor-pointer rounded p-1 text-[#6C727E] opacity-70 transition-all hover:bg-black/[0.06] hover:text-[#C42B1C] hover:opacity-100 dark:text-[#9AA2B0] dark:hover:bg-white/[0.08] dark:hover:text-[#FF99A4]"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -195,7 +199,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
                 className="h-3.5 w-3.5 text-[#0067C0] dark:text-[#4CC2FF]"
                 aria-hidden="true"
               />
-              <span>مقایسه</span>
+              <span>{t.historyCompareHeading}</span>
               <bdi
                 dir="ltr"
                 className="font-mono text-[#565A62] dark:text-[#B4BAC4]"
@@ -213,7 +217,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             <button
               type="button"
               onClick={() => setCompareIds([])}
-              aria-label="بستن مقایسه"
+              aria-label={t.historyCloseCompareAria}
               className="cursor-pointer rounded p-1 text-[#565A62] hover:bg-black/[0.06] dark:text-[#B4BAC4] dark:hover:bg-white/[0.08]"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -223,7 +227,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded border border-black/[0.06] bg-white/60 px-2 py-1.5 dark:border-white/[0.08] dark:bg-black/[0.2]">
               <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                تغییر فایل‌ها
+                {t.historyFilesDelta}
               </div>
               <bdi
                 dir="ltr"
@@ -234,7 +238,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             </div>
             <div className="rounded border border-black/[0.06] bg-white/60 px-2 py-1.5 dark:border-white/[0.08] dark:bg-black/[0.2]">
               <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                تغییر خطوط
+                {t.historyLinesDelta}
               </div>
               <bdi
                 dir="ltr"
@@ -245,7 +249,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
             </div>
             <div className="rounded border border-black/[0.06] bg-white/60 px-2 py-1.5 dark:border-white/[0.08] dark:bg-black/[0.2]">
               <div className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
-                تغییر کلمات
+                {t.historyWordsDelta}
               </div>
               <bdi
                 dir="ltr"
@@ -262,7 +266,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               {diffResult.addedWords.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium text-[#0F7B0F] dark:text-[#6CCB5F]">
-                    کلمات جدید:
+                    {t.historyAddedWords}
                   </span>
                   {diffResult.addedWords.map((w) => (
                     <span
@@ -277,7 +281,7 @@ export const HistoryDrawer: React.FC<HistoryDrawerProps> = ({
               {diffResult.removedWords.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium text-[#C42B1C] dark:text-[#FF99A4]">
-                    کلمات حذف‌شده:
+                    {t.historyRemovedWords}
                   </span>
                   {diffResult.removedWords.map((w) => (
                     <span

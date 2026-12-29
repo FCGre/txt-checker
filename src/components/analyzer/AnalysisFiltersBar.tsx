@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
 import { Plus, SlidersHorizontal, X } from 'lucide-react';
+import { Messages } from '../../i18n';
 import { AnalysisOptions } from '../../types/analyzer';
 import { normalizePersianText } from '../../utils/analyzerCore';
 
 const MIN_LENGTH_OPTIONS = [1, 2, 3, 4, 5];
 
 interface AnalysisFiltersBarProps {
+  t: Messages;
   options: AnalysisOptions;
   onOptionsChange: (options: AnalysisOptions) => void;
 }
 
 export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
+  t,
   options,
   onOptionsChange,
 }) => {
@@ -57,7 +60,7 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
         <div className="flex items-center gap-1.5 text-xs font-medium text-[#565A62] dark:text-[#B4BAC4]">
           <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>تنظیمات شمارش:</span>
+          <span>{t.filterHeading}</span>
         </div>
 
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#1A1A1A] dark:text-[#E8ECF2]">
@@ -72,7 +75,7 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
             }
             className="h-3.5 w-3.5 cursor-pointer accent-[#0067C0] dark:accent-[#4CC2FF]"
           />
-          <span>حذف کلمات توقف (فارسی و انگلیسی)</span>
+          <span>{t.ignoreStopWords}</span>
         </label>
 
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#1A1A1A] dark:text-[#E8ECF2]">
@@ -87,7 +90,7 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
             }
             className="h-3.5 w-3.5 cursor-pointer accent-[#0067C0] dark:accent-[#4CC2FF]"
           />
-          <span>نرمال‌سازی فارسی (ی/ک/اعداد/نیم‌فاصله)</span>
+          <span>{t.normalizePersian}</span>
         </label>
 
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#1A1A1A] dark:text-[#E8ECF2]">
@@ -103,7 +106,7 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
             className="h-3.5 w-3.5 cursor-pointer accent-[#0067C0] dark:accent-[#4CC2FF]"
           />
           <span>
-            شامل کلیدهای{' '}
+            {t.jsonIncludeKeys}{' '}
             <bdi dir="ltr" className="font-mono">
               JSON
             </bdi>
@@ -122,14 +125,14 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
             }
             className="h-3.5 w-3.5 cursor-pointer accent-[#0067C0] dark:accent-[#4CC2FF]"
           />
-          <span>حساس به حروف بزرگ/کوچک</span>
+          <span>{t.caseSensitive}</span>
         </label>
 
         <div className="flex items-center gap-2 text-xs text-[#565A62] dark:text-[#B4BAC4]">
-          <span className="whitespace-nowrap">حداقل طول کلمه:</span>
+          <span className="whitespace-nowrap">{t.minWordLength}</span>
           <div
             role="group"
-            aria-label="حداقل طول کلمه"
+            aria-label={t.minWordLength}
             className="inline-flex items-center gap-0.5 rounded-md border border-black/[0.08] bg-black/[0.035] p-0.5 dark:border-white/[0.08] dark:bg-white/[0.05]"
           >
             {MIN_LENGTH_OPTIONS.map((len) => {
@@ -141,10 +144,10 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
                   onClick={() =>
                     onOptionsChange({ ...options, minWordLength: len })
                   }
-                  className={`cursor-pointer rounded px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-[#0067C0] dark:focus-visible:outline-[#4CC2FF] ${
+                  className={`cursor-pointer rounded border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-[#0067C0] dark:focus-visible:outline-[#4CC2FF] ${
                     active
-                      ? 'bg-[#FFFFFF] text-[#0067C0] shadow-xs dark:bg-[#3A3D44] dark:text-[#4CC2FF]'
-                      : 'text-[#555961] hover:text-[#1A1A1A] dark:text-[#B4BAC4] dark:hover:text-[#FFFFFF]'
+                      ? 'border-black/[0.08] bg-[#FFFFFF] text-[#0067C0] dark:border-white/[0.1] dark:bg-[#3A3D44] dark:text-[#4CC2FF]'
+                      : 'border-transparent text-[#555961] hover:text-[#1A1A1A] dark:text-[#B4BAC4] dark:hover:text-[#FFFFFF]'
                   }`}
                 >
                   {len}
@@ -160,10 +163,10 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
           className="cursor-pointer text-xs font-medium text-[#0067C0] hover:underline dark:text-[#4CC2FF]"
         >
           {showCustomEditor
-            ? 'بستن کلمات توقف سفارشی'
+            ? t.closeCustomStopWords
             : customWords.length > 0
-              ? `کلمات توقف سفارشی (${customWords.length})`
-              : '+ کلمات توقف سفارشی'}
+              ? t.customStopWordsCount(customWords.length)
+              : t.addCustomStopWords}
         </button>
       </div>
 
@@ -180,7 +183,7 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
                   handleAddStopWord();
                 }
               }}
-              placeholder="کلمه یا کلمات (با فاصله یا ویرگول جدا کنید)..."
+              placeholder={t.customStopWordsPlaceholder}
               className="min-w-[200px] flex-1 rounded-md border border-black/[0.1] bg-white/70 px-2.5 py-1.5 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:border-[#0067C0] focus:outline-none dark:border-white/[0.1] dark:bg-black/[0.25] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] dark:focus:border-[#4CC2FF]"
             />
             <button
@@ -189,7 +192,7 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
               className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>افزودن</span>
+              <span>{t.add}</span>
             </button>
           </div>
 
@@ -200,7 +203,7 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
                   key={word}
                   type="button"
                   onClick={() => handleRemoveStopWord(word)}
-                  aria-label={`حذف ${word}`}
+                  aria-label={t.removeWordAria(word)}
                   className="inline-flex cursor-pointer items-center gap-1 rounded border border-black/[0.08] bg-white/70 px-2 py-0.5 text-[11px] text-[#1A1A1A] transition-colors hover:border-[#C42B1C]/40 hover:text-[#C42B1C] dark:border-white/[0.1] dark:bg-white/[0.06] dark:text-[#F0F2F5] dark:hover:border-[#FF99A4]/40 dark:hover:text-[#FF99A4]"
                 >
                   <span>{word}</span>
@@ -214,13 +217,12 @@ export const AnalysisFiltersBar: React.FC<AnalysisFiltersBarProps> = ({
                 }
                 className="cursor-pointer px-1 text-[11px] text-[#666C78] hover:text-[#C42B1C] dark:text-[#9CA4B2] dark:hover:text-[#FF99A4]"
               >
-                حذف همه
+                {t.clearAll}
               </button>
             </div>
           ) : (
             <p className="text-[11px] text-[#666C78] dark:text-[#9CA4B2]">
-              کلمات اضافه‌شده اینجا همیشه از شمارش حذف می‌شوند و در مرورگر ذخیره
-              می‌گردند.
+              {t.customStopWordsHint}
             </p>
           )}
         </div>

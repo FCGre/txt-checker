@@ -140,6 +140,7 @@ jobs:
           pyinstaller --noconfirm --clean ParallelTextAnalyzer.spec
           pyinstaller --noconfirm --clean --onefile --console --noupx `
             --name "TextAnalyzerCLI" `
+            --icon app.ico `
             --hidden-import analyzer `
             --collect-all arabic_reshaper `
             --collect-all bidi `

@@ -7,6 +7,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { Messages } from '../i18n';
 import { FileResult } from '../types/analyzer';
 import { formatBytes, triggerTextDownload } from '../utils/fileIo';
 import {
@@ -17,6 +18,7 @@ import {
 type DetailTab = 'counter' | 'preview' | 'details';
 
 interface FileDetailPanelProps {
+  t: Messages;
   file: FileResult;
   onNotify?: (tone: 'success' | 'info' | 'error', text: string) => void;
 }
@@ -95,6 +97,7 @@ function renderHighlightedText(
 }
 
 export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
+  t,
   file,
   onNotify,
 }) => {
@@ -138,7 +141,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
       `${safeBaseName}.report.json`,
       'application/json;charset=utf-8'
     );
-    onNotify?.('success', `گزارش JSON فایل «${file.file_name}» دانلود شد.`);
+    onNotify?.('success', t.singleJsonToast(file.file_name));
   };
 
   const handleExportSingleCsv = () => {
@@ -147,7 +150,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
       `${safeBaseName}.words.csv`,
       'text/csv;charset=utf-8'
     );
-    onNotify?.('success', `فایل CSV کلمات «${file.file_name}» دانلود شد.`);
+    onNotify?.('success', t.singleCsvToast(file.file_name));
   };
 
   const renderPreviewBody = (heightClass: string) => (
@@ -157,39 +160,39 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
           <button
             type="button"
             onClick={() => setPreviewMode('readable')}
-            className={`cursor-pointer rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`cursor-pointer rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
               previewMode === 'readable'
-                ? 'bg-[#FFFFFF] text-[#0067C0] shadow-xs dark:bg-[#3A3D44] dark:text-[#4CC2FF]'
-                : 'text-[#555961] hover:text-[#1A1A1A] dark:text-[#B4BAC4] dark:hover:text-[#FFFFFF]'
+                ? 'border-black/[0.08] bg-[#FFFFFF] text-[#0067C0] dark:border-white/[0.1] dark:bg-[#3A3D44] dark:text-[#4CC2FF]'
+                : 'border-transparent text-[#555961] hover:text-[#1A1A1A] dark:text-[#B4BAC4] dark:hover:text-[#FFFFFF]'
             }`}
           >
-            متن تمیزشده
+            {t.previewCleaned}
           </button>
           <button
             type="button"
             onClick={() => setPreviewMode('raw')}
-            className={`cursor-pointer rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+            className={`cursor-pointer rounded border px-2 py-1 text-[11px] font-medium transition-colors ${
               previewMode === 'raw'
-                ? 'bg-[#FFFFFF] text-[#0067C0] shadow-xs dark:bg-[#3A3D44] dark:text-[#4CC2FF]'
-                : 'text-[#555961] hover:text-[#1A1A1A] dark:text-[#B4BAC4] dark:hover:text-[#FFFFFF]'
+                ? 'border-black/[0.08] bg-[#FFFFFF] text-[#0067C0] dark:border-white/[0.1] dark:bg-[#3A3D44] dark:text-[#4CC2FF]'
+                : 'border-transparent text-[#555961] hover:text-[#1A1A1A] dark:text-[#B4BAC4] dark:hover:text-[#FFFFFF]'
             }`}
           >
-            متن خام
+            {t.previewRaw}
           </button>
         </div>
 
         <div className="flex items-center gap-2">
           {previewSearch.trim() && !regexError && (
             <span className="font-mono text-[11px] text-[#0067C0] tabular-nums dark:text-[#4CC2FF]">
-              {matchCount} مورد
+              {t.previewMatches(matchCount)}
             </span>
           )}
           {!expanded && (
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              aria-label="باز کردن نمایش بزرگ"
-              title="نمایش بزرگ‌تر"
+              aria-label={t.expandPreviewAria}
+              title={t.expandPreviewTitle}
               className="winui-btn-subtle inline-flex cursor-pointer items-center rounded p-1"
             >
               <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -200,7 +203,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
 
       <div className="relative">
         <Search
-          className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#7A818D] dark:text-[#98A0AE]"
+          className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A818D] dark:text-[#98A0AE]"
           aria-hidden="true"
         />
         <input
@@ -209,10 +212,10 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
           onChange={(e) => setPreviewSearch(e.target.value)}
           placeholder={
             previewRegex
-              ? 'جستجوی Regex داخل این فایل...'
-              : 'جستجو داخل متن این فایل...'
+              ? t.previewRegexPlaceholder
+              : t.previewSearchPlaceholder
           }
-          className={`w-full rounded-md border bg-black/[0.02] py-1.5 pr-8 pl-10 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:outline-none dark:bg-black/[0.2] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] ${
+          className={`w-full rounded-md border bg-black/[0.02] py-1.5 ps-8 pe-10 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:outline-none dark:bg-black/[0.2] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] ${
             regexError
               ? 'border-[#C42B1C] dark:border-[#FF99A4]'
               : 'border-black/[0.1] focus:border-[#0067C0] dark:border-white/[0.1] dark:focus:border-[#4CC2FF]'
@@ -222,8 +225,8 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
           type="button"
           onClick={() => setPreviewRegex((prev) => !prev)}
           aria-pressed={previewRegex}
-          title="فعال/غیرفعال کردن Regex"
-          className={`absolute top-1/2 left-1.5 -translate-y-1/2 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
+          title={t.toggleRegexTitle}
+          className={`absolute end-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
             previewRegex
               ? 'bg-[#0067C0]/15 text-[#0067C0] dark:bg-[#4CC2FF]/20 dark:text-[#4CC2FF]'
               : 'text-[#666C78] hover:bg-black/[0.05] dark:text-[#98A0AE] dark:hover:bg-white/[0.08]'
@@ -235,7 +238,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
 
       {regexError && (
         <div className="text-[11px] text-[#C42B1C] dark:text-[#FF99A4]">
-          الگوی Regex نامعتبر است.
+          {t.previewRegexInvalid}
         </div>
       )}
 
@@ -244,12 +247,12 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
         className={`${heightClass} overflow-auto rounded-md border border-black/[0.06] bg-black/[0.025] p-3 text-xs leading-6 whitespace-pre-wrap text-[#1F1F1F] dark:border-white/[0.07] dark:bg-black/[0.28] dark:text-[#E2E6EE] ${
           previewMode === 'raw' && file.file_type !== 'txt'
             ? 'text-left font-mono text-[11.5px] leading-5'
-            : 'text-right font-sans'
+            : 'text-start font-sans'
         }`}
       >
         {previewText.length === 0 ? (
           <span className="text-[#6E7480] dark:text-[#8E95A4]">
-            این فایل خالی است.
+            {t.emptyFileText}
           </span>
         ) : (
           highlightedNodes
@@ -264,9 +267,9 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
         <div className="space-y-4">
           <div className="space-y-2">
             <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-              جزئیات فایل انتخاب‌شده
+              {t.detailHeading}
             </div>
-            <h2 className="text-right font-mono text-sm font-semibold text-[#1A1A1A] dark:text-[#F5F5F5]">
+            <h2 className="text-start font-mono text-sm font-semibold text-[#1A1A1A] dark:text-[#F5F5F5]">
               <bdi dir="ltr">{file.file_name}</bdi>
             </h2>
             <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
@@ -281,18 +284,18 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
               <span className="font-mono tabular-nums">
                 {file.line_count}
               </span>{' '}
-              خط
+              {t.linesUnit}
               <span aria-hidden="true"> · </span>
               <span className="font-mono tabular-nums">
                 {file.word_count}
               </span>{' '}
-              کلمه
+              {t.wordUnit}
             </div>
 
             <div className="grid grid-cols-3 gap-1.5 rounded-md border border-black/[0.06] bg-black/[0.02] p-2 text-center text-[11px] dark:border-white/[0.06] dark:bg-white/[0.03]">
               <div>
                 <div className="text-[#666C78] dark:text-[#9CA4B2]">
-                  کلمات یکتا
+                  {t.uniqueWordsLabel}
                 </div>
                 <div className="font-mono font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F2F2F2]">
                   {file.unique_word_count ?? 0}
@@ -300,7 +303,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
               </div>
               <div>
                 <div className="text-[#666C78] dark:text-[#9CA4B2]">
-                  تنوع واژگانی
+                  {t.lexicalDiversityLabel}
                 </div>
                 <bdi
                   dir="ltr"
@@ -311,7 +314,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
               </div>
               <div>
                 <div className="text-[#666C78] dark:text-[#9CA4B2]">
-                  میانگین طول
+                  {t.avgLengthLabel}
                 </div>
                 <div className="font-mono font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F2F2F2]">
                   {(file.avg_word_length ?? 0).toFixed(1)}
@@ -326,7 +329,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
                 className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium"
               >
                 <Download className="h-3 w-3" aria-hidden="true" />
-                <span>JSON فایل</span>
+                <span>{t.fileJsonBtn}</span>
               </button>
               <button
                 type="button"
@@ -334,7 +337,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
                 className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium"
               >
                 <FileSpreadsheet className="h-3 w-3" aria-hidden="true" />
-                <span>CSV کلمات</span>
+                <span>{t.fileCsvBtn}</span>
               </button>
             </div>
           </div>
@@ -344,7 +347,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
               <div className="flex items-center justify-between gap-2 font-medium text-[#874F00] dark:text-[#F9CB78]">
                 <span className="inline-flex items-center gap-1.5">
                   <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-                  گوینده‌های فایل TRS
+                  {t.trsSpeakersTitle}
                 </span>
                 {typeof file.trs_duration_sec === 'number' &&
                   file.trs_duration_sec > 0 && (
@@ -364,7 +367,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
                   >
                     <bdi className="truncate font-medium">{sp.name}</bdi>
                     <span className="shrink-0 font-mono whitespace-nowrap tabular-nums">
-                      {sp.turns} نوبت ·{' '}
+                      {t.trsTurns(sp.turns)} ·{' '}
                       <bdi dir="ltr">{sp.duration_sec.toFixed(1)}s</bdi>
                     </span>
                   </div>
@@ -375,14 +378,14 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
 
           <div
             role="tablist"
-            aria-label="بخش‌های جزئیات فایل"
+            aria-label={t.detailTabsAria}
             className="grid grid-cols-3 gap-1 rounded-md border border-black/[0.08] bg-black/[0.035] p-1 dark:border-white/[0.08] dark:bg-white/[0.05]"
           >
             {(
               [
-                { id: 'counter', label: 'کلمات' },
-                { id: 'preview', label: 'پیش‌نمایش' },
-                { id: 'details', label: 'جزئیات فنی' },
+                { id: 'counter', label: t.tabWords },
+                { id: 'preview', label: t.tabPreview },
+                { id: 'details', label: t.tabDetails },
               ] as { id: DetailTab; label: string }[]
             ).map((tab) => {
               const active = detailTab === tab.id;
@@ -393,10 +396,10 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setDetailTab(tab.id)}
-                  className={`cursor-pointer rounded px-2 py-1.5 text-xs font-medium transition-colors ${
+                  className={`cursor-pointer rounded border px-2 py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? 'bg-[#FFFFFF] text-[#0067C0] shadow-xs dark:bg-[#3A3D44] dark:text-[#4CC2FF]'
-                      : 'text-[#555961] hover:text-[#1A1A1A] dark:text-[#B4BAC4] dark:hover:text-[#FFFFFF]'
+                      ? 'border-black/[0.08] bg-[#FFFFFF] text-[#0067C0] dark:border-white/[0.1] dark:bg-[#3A3D44] dark:text-[#4CC2FF]'
+                      : 'border-transparent text-[#555961] hover:text-[#1A1A1A] dark:text-[#B4BAC4] dark:hover:text-[#FFFFFF]'
                   }`}
                 >
                   {tab.label}
@@ -408,11 +411,11 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
           {detailTab === 'counter' && (
             <div className="winui-enter space-y-2.5">
               <div className="text-xs font-semibold text-[#1A1A1A] dark:text-[#EFEFEF]">
-                پرتکرارترین کلمات
+                {t.topWordsHeading}
               </div>
               {file.top_words.length === 0 ? (
                 <p className="text-xs leading-6 text-[#565A62] dark:text-[#B4BAC4]">
-                  کلمه‌ای پس از اعمال فیلترهای فعلی در این فایل یافت نشد.
+                  {t.noWordsInFile}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -450,7 +453,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
           {detailTab === 'details' && (
             <div className="winui-enter space-y-1.5">
               <div className="text-xs font-semibold text-[#1A1A1A] dark:text-[#EFEFEF]">
-                خلاصه ساختاریافته JSON
+                {t.jsonSummaryHeading}
               </div>
               <pre
                 dir="ltr"
@@ -468,7 +471,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`پیش‌نمایش کامل ${file.file_name}`}
+          aria-label={t.expandedPreviewAria(file.file_name)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           onClick={() => setExpanded(false)}
         >
@@ -479,7 +482,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-                  پیش‌نمایش گسترده فایل
+                  {t.expandedPreviewTitle}
                 </div>
                 <h3 className="truncate font-mono text-sm font-semibold text-[#1A1A1A] dark:text-[#F5F5F5]">
                   <bdi dir="ltr">{file.file_name}</bdi>
@@ -488,7 +491,7 @@ export const FileDetailPanel: React.FC<FileDetailPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
-                aria-label="بستن پیش‌نمایش"
+                aria-label={t.closePreviewAria}
                 className="winui-btn-subtle inline-flex cursor-pointer items-center rounded-md p-1.5"
               >
                 <X className="h-4 w-4" aria-hidden="true" />

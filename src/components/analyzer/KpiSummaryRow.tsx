@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Messages } from '../../i18n';
 import { AnalysisReport } from '../../types/analyzer';
 import { formatBytes } from '../../utils/fileIo';
 
 interface KpiSummaryRowProps {
+  t: Messages;
   report: AnalysisReport;
 }
 
@@ -45,7 +47,7 @@ function useAnimatedNumber(target: number, durationMs = 340): number {
   return display;
 }
 
-export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ report }) => {
+export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ t, report }) => {
   const totalFiles = useAnimatedNumber(report.total_files);
   const totalLines = useAnimatedNumber(report.total_lines);
   const totalWords = useAnimatedNumber(report.total_words);
@@ -56,7 +58,7 @@ export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ report }) => {
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       <div className="winui-card winui-card-hover winui-stagger-1 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-          تعداد فایل‌ها
+          {t.kpiFiles}
         </div>
         <div className="mt-1 flex items-baseline gap-1.5 font-mono text-2xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
           <span>{Math.round(totalFiles)}</span>
@@ -71,7 +73,7 @@ export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ report }) => {
 
       <div className="winui-card winui-card-hover winui-stagger-2 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-          مجموع خطوط
+          {t.kpiLines}
         </div>
         <div className="mt-1 font-mono text-2xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
           {Math.round(totalLines)}
@@ -80,7 +82,7 @@ export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ report }) => {
 
       <div className="winui-card winui-card-hover winui-stagger-3 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-          مجموع کلمات
+          {t.kpiWords}
         </div>
         <div className="mt-1 font-mono text-2xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
           {Math.round(totalWords)}
@@ -89,7 +91,7 @@ export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ report }) => {
 
       <div className="winui-card winui-card-hover winui-stagger-4 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-          کلمات یکتا (تنوع)
+          {t.kpiUniqueDiversity}
         </div>
         <div className="mt-1 flex items-baseline gap-1.5 font-mono text-2xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
           <span>{Math.round(uniqueWords)}</span>
@@ -104,7 +106,7 @@ export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ report }) => {
 
       <div className="winui-card winui-card-hover winui-stagger-4 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-          کاراکتر / میانگین کلمه
+          {t.kpiCharsAvg}
         </div>
         <div className="mt-1 flex items-baseline gap-1.5 font-mono text-xl font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F5F5F5]">
           <span>{report.total_chars ?? 0}</span>
@@ -116,7 +118,7 @@ export const KpiSummaryRow: React.FC<KpiSummaryRowProps> = ({ report }) => {
 
       <div className="winui-card winui-card-hover winui-stagger-4 rounded-lg p-3.5">
         <div className="text-xs text-[#565A62] dark:text-[#B4BAC4]">
-          زمان پردازش
+          {t.kpiExecTime}
         </div>
         <div className="mt-1 flex items-baseline gap-1.5 font-mono text-2xl font-semibold text-[#0067C0] tabular-nums dark:text-[#4CC2FF]">
           <bdi dir="ltr">{execMs.toFixed(2)}</bdi>

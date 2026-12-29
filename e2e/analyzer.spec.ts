@@ -77,4 +77,28 @@ test.describe('تحلیلگر موازی متن — E2E', () => {
     const cardText = await txtCard.innerText();
     expect(cardText).not.toMatch(/\d+%\d+/);
   });
+
+  test('switches cleanly between Persian RTL and English LTR', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fa');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+
+    await page.getByRole('button', { name: 'تغییر زبان به انگلیسی' }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await expect(
+      page.getByRole('heading', { name: 'Parallel Text File Analyzer' })
+    ).toBeVisible();
+
+    await page
+      .getByRole('button', { name: 'Switch language to Persian' })
+      .click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fa');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(
+      page.getByRole('heading', { name: 'تحلیلگر موازی فایل‌های متنی' })
+    ).toBeVisible();
+  });
 });

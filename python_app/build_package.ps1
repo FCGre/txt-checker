@@ -42,6 +42,7 @@ if ($Target -eq "cli" -or $Target -eq "all") {
     Write-Host "Building Console executable..." -ForegroundColor Green
     pyinstaller --noconfirm --clean --onefile --console --noupx `
         --name "TextAnalyzerCLI" `
+        --icon app.ico `
         --hidden-import analyzer `
         --collect-all arabic_reshaper `
         --collect-all bidi `

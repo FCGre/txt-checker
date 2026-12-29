@@ -11,6 +11,9 @@ if web_dist is None:
     )
 
 datas = [(str(web_dist), "dist")]
+icon_path = spec_dir / "app.ico"
+if icon_path.is_file():
+    datas.append((str(icon_path), "."))
 binaries = []
 hiddenimports = [
     "analyzer",
@@ -53,5 +56,5 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
-    # icon="app.ico",  # در صورت داشتن آیکون دلخواه این خط را فعال کنید
+    icon="app.ico" if icon_path.is_file() else None,
 )

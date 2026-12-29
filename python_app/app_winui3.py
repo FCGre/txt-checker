@@ -176,6 +176,56 @@ def _apply_windows_titlebar_theme(window: Any, is_dark: bool) -> None:
         pass
 
 
+def _resolve_icon_path() -> Path | None:
+    """یافتن فایل آیکون app.ico در حالت توسعه و داخل فایل .exe."""
+    candidates: list[Path] = []
+    if hasattr(sys, "_MEIPASS"):
+        candidates.append(Path(sys._MEIPASS) / "app.ico")
+    candidates.append(Path(__file__).resolve().parent / "app.ico")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _apply_windows_icon(window: Any) -> None:
+    """تنظیم آیکون بومی پنجره و نوار وظیفه ویندوز در حالت توسعه و .exe."""
+    if sys.platform != "win32":
+        return
+    icon_path = _resolve_icon_path()
+    if icon_path is None:
+        return
+    try:
+        import ctypes
+
+        native = getattr(window, "native", None)
+        if native is None or not hasattr(native, "Handle"):
+            return
+        hwnd = int(native.Handle.ToInt64())
+        if not hwnd:
+            return
+
+        user32 = ctypes.windll.user32
+        image_icon = 1
+        lr_loadfromfile = 0x0010
+        wm_seticon = 0x0080
+        icon_small = 0
+        icon_big = 1
+
+        big_hicon = user32.LoadImageW(
+            None, str(icon_path), image_icon, 256, 256, lr_loadfromfile
+        )
+        small_hicon = user32.LoadImageW(
+            None, str(icon_path), image_icon, 32, 32, lr_loadfromfile
+        )
+        if big_hicon:
+            user32.SendMessageW(hwnd, wm_seticon, icon_big, big_hicon)
+        if small_hicon:
+            user32.SendMessageW(hwnd, wm_seticon, icon_small, small_hicon)
+    except Exception:
+        pass
+
+
 def _read_file_payload(path: Path, base_dir: Path | None) -> dict[str, str] | None:
     try:
         content = path.read_text(encoding="utf-8", errors="ignore")
@@ -214,6 +264,15 @@ class DesktopApi:
             return False
         _apply_windows_titlebar_theme(self._window, bool(is_dark))
         return True
+
+    def set_window_title(self, title: str) -> bool:
+        if self._window is None or not title:
+            return False
+        try:
+            self._window.set_title(str(title))
+            return True
+        except Exception:
+            return False
 
     def pick_folder_files(self) -> dict[str, Any] | None:
         import webview
@@ -337,6 +396,7 @@ def _run_desktop() -> None:
 
         def _on_shown() -> None:
             _apply_windows_titlebar_theme(window, is_dark=True)
+            _apply_windows_icon(window)
 
         window.events.shown += _on_shown
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { Messages } from '../i18n';
 
 export type ToastTone = 'info' | 'success' | 'error';
 
@@ -12,6 +13,7 @@ export interface ToastMessage {
 interface ToastHostProps {
   toast: ToastMessage | null;
   onDismiss: () => void;
+  t: Messages;
 }
 
 const TONE_CLASSES: Record<ToastTone, string> = {
@@ -22,7 +24,11 @@ const TONE_CLASSES: Record<ToastTone, string> = {
     'border-[#C42B1C]/35 text-[#8A1C1C] dark:border-[#FF99A4]/40 dark:text-[#FFD1D6]',
 };
 
-export const ToastHost: React.FC<ToastHostProps> = ({ toast, onDismiss }) => {
+export const ToastHost: React.FC<ToastHostProps> = ({
+  toast,
+  onDismiss,
+  t,
+}) => {
   if (!toast) return null;
 
   const Icon =
@@ -36,7 +42,7 @@ export const ToastHost: React.FC<ToastHostProps> = ({ toast, onDismiss }) => {
     <div
       role={toast.tone === 'error' ? 'alert' : 'status'}
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-50 flex max-w-sm justify-start"
+      className="pointer-events-none fixed start-4 bottom-4 z-50 flex max-w-sm justify-start"
     >
       <div
         className={`winui-acrylic winui-popover pointer-events-auto flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs font-medium ${TONE_CLASSES[toast.tone]}`}
@@ -46,8 +52,8 @@ export const ToastHost: React.FC<ToastHostProps> = ({ toast, onDismiss }) => {
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="بستن پیام"
-          className="mr-1 cursor-pointer rounded p-0.5 opacity-70 transition-opacity hover:opacity-100"
+          aria-label={t.dismissToastAria}
+          className="ms-1 cursor-pointer rounded p-0.5 opacity-70 transition-opacity hover:opacity-100"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

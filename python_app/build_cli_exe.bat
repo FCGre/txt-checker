@@ -30,6 +30,7 @@ pyinstaller ^
     --console ^
     --noupx ^
     --name "TextAnalyzerCLI" ^
+    --icon app.ico ^
     --hidden-import analyzer ^
     --collect-all arabic_reshaper ^
     --collect-all bidi ^

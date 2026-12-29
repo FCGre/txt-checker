@@ -1,19 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, X } from 'lucide-react';
+import { Messages } from '../../i18n';
 import { FileResult, SupportedFileType } from '../../types/analyzer';
 import { formatBytes } from '../../utils/fileIo';
 import { SelectOption, WinUISelect } from '../WinUISelect';
 
 export type SortKey = 'words' | 'lines' | 'name' | 'time';
 export type SortDir = 'asc' | 'desc';
-
-const SORT_OPTIONS: SelectOption<SortKey>[] = [
-  { value: 'words', label: 'بیشترین کلمه' },
-  { value: 'lines', label: 'بیشترین خط' },
-  { value: 'name', label: 'نام فایل' },
-  { value: 'time', label: 'زمان پردازش' },
-];
 
 const FORMAT_DOT_CLASSES: Record<SupportedFileType, string> = {
   txt: 'bg-[#0067C0] dark:bg-[#4CC2FF]',
@@ -41,6 +35,7 @@ const VIRTUALIZE_ROWS_THRESHOLD = 40;
 const ROW_HEIGHT_PX = 58;
 
 interface ResultsDataGridProps {
+  t: Messages;
   totalFilesCount: number;
   filteredFiles: FileResult[];
   searchQuery: string;
@@ -65,6 +60,7 @@ interface ResultsDataGridProps {
 }
 
 export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
+  t,
   totalFilesCount,
   filteredFiles,
   searchQuery,
@@ -89,6 +85,16 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
 }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  const sortOptions = useMemo<SelectOption<SortKey>[]>(
+    () => [
+      { value: 'words', label: t.sortOptions.words },
+      { value: 'lines', label: t.sortOptions.lines },
+      { value: 'name', label: t.sortOptions.name },
+      { value: 'time', label: t.sortOptions.time },
+    ],
+    [t]
+  );
 
   // Ctrl+K shortcut to focus table search input
   useEffect(() => {
@@ -185,15 +191,15 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
             type="checkbox"
             checked={isChecked}
             onChange={() => onToggleCheck(file.relative_path)}
-            aria-label={`انتخاب ${file.file_name} برای خروجی`}
+            aria-label={t.selectFileAria(file.file_name)}
             className="h-3.5 w-3.5 cursor-pointer accent-[#0067C0] dark:accent-[#4CC2FF]"
           />
         </td>
-        <td className="relative px-3 py-2.5 text-right">
+        <td className="relative px-3 py-2.5 text-start">
           {isSelected && (
             <span
               aria-hidden="true"
-              className="winui-indicator absolute top-1/2 right-0 h-6 w-[3px] rounded-full bg-[#0067C0] dark:bg-[#4CC2FF]"
+              className="winui-indicator absolute start-0 top-1/2 h-6 w-[3px] rounded-full bg-[#0067C0] dark:bg-[#4CC2FF]"
             />
           )}
           <div className="flex items-center gap-2">
@@ -220,7 +226,7 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
             </bdi>
             <span aria-hidden="true">·</span>
             <span className="font-mono text-[11px] tabular-nums">
-              نخ {file.worker_id}
+              {t.threadLabel(file.worker_id)}
             </span>
           </div>
         </td>
@@ -230,12 +236,12 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
         <td className="px-3 py-2.5 text-center font-mono text-[13px] font-medium text-[#1A1A1A] tabular-nums dark:text-[#EFEFEF]">
           {file.word_count}
         </td>
-        <td className="px-3 py-2.5 text-right">
+        <td className="px-3 py-2.5 text-start">
           <bdi className="font-medium text-[#1A1A1A] dark:text-[#F2F2F2]">
             {file.most_common_word}
           </bdi>
           {file.most_common_count > 0 && (
-            <span className="mr-1.5 font-mono text-xs text-[#565A62] tabular-nums dark:text-[#B4BAC4]">
+            <span className="ms-1.5 font-mono text-xs text-[#565A62] tabular-nums dark:text-[#B4BAC4]">
               ({file.most_common_count})
             </span>
           )}
@@ -261,7 +267,7 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
         <div className="flex flex-1 flex-wrap items-center gap-2">
           <div className="relative flex-1 sm:max-w-xs">
             <Search
-              className="pointer-events-none absolute top-1/2 right-2.5 h-4 w-4 -translate-y-1/2 text-[#7A818D] dark:text-[#98A0AE]"
+              className="pointer-events-none absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7A818D] dark:text-[#98A0AE]"
               aria-hidden="true"
             />
             <input
@@ -270,11 +276,9 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={
-                useRegexSearch
-                  ? 'عبارت منظم Regex... (Ctrl+K)'
-                  : 'جستجو در نام فایل یا کلمه... (Ctrl+K)'
+                useRegexSearch ? t.regexPlaceholder : t.searchPlaceholder
               }
-              className={`w-full rounded-md border bg-black/[0.02] py-1.5 pr-9 pl-10 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:outline-none dark:bg-black/[0.2] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] ${
+              className={`w-full rounded-md border bg-black/[0.02] py-1.5 ps-9 pe-10 text-xs text-[#1A1A1A] placeholder-[#787F8C] focus:outline-none dark:bg-black/[0.2] dark:text-[#F2F2F2] dark:placeholder-[#8C94A4] ${
                 regexError
                   ? 'border-[#C42B1C] focus:border-[#C42B1C] dark:border-[#FF99A4]'
                   : 'border-black/[0.1] focus:border-[#0067C0] dark:border-white/[0.1] dark:focus:border-[#4CC2FF]'
@@ -284,8 +288,8 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
               type="button"
               onClick={onToggleRegex}
               aria-pressed={useRegexSearch}
-              title="فعال/غیرفعال کردن جستجو با Regex"
-              className={`absolute top-1/2 left-1.5 -translate-y-1/2 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
+              title={t.toggleRegexTitle}
+              className={`absolute end-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
                 useRegexSearch
                   ? 'bg-[#0067C0]/15 text-[#0067C0] dark:bg-[#4CC2FF]/20 dark:text-[#4CC2FF]'
                   : 'text-[#666C78] hover:bg-black/[0.05] dark:text-[#98A0AE] dark:hover:bg-white/[0.08]'
@@ -301,7 +305,7 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
               onClick={onClearFormatFilter}
               className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-[#0067C0] dark:text-[#4CC2FF]"
             >
-              <span>فیلتر:</span>
+              <span>{t.filterChipPrefix}</span>
               <bdi dir="ltr" className="font-mono uppercase">
                 .{formatFilter}
               </bdi>
@@ -315,7 +319,7 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
               onClick={onClearWordFilter}
               className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-[#0067C0] dark:text-[#4CC2FF]"
             >
-              <span>کلمه:</span>
+              <span>{t.wordChipPrefix}</span>
               <bdi>{wordFilter}</bdi>
               <X className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -327,7 +331,7 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
               onClick={onClearAllFilters}
               className="cursor-pointer px-1 text-xs text-[#666C78] hover:text-[#C42B1C] dark:text-[#9CA4B2] dark:hover:text-[#FF99A4]"
             >
-              پاک کردن فیلترها
+              {t.clearFilters}
             </button>
           )}
         </div>
@@ -335,21 +339,21 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
         <div className="flex items-center gap-2 text-xs text-[#565A62] dark:text-[#B4BAC4]">
           <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" />
           <label htmlFor="sort-select" className="whitespace-nowrap">
-            مرتب‌سازی:
+            {t.sortLabel}
           </label>
           <WinUISelect
             id="sort-select"
             value={sortBy}
-            options={SORT_OPTIONS}
+            options={sortOptions}
             onChange={onSortChange}
-            ariaLabel="مرتب‌سازی نتایج"
+            ariaLabel={t.sortAria}
           />
         </div>
       </div>
 
       {regexError && (
         <div className="border-b border-[#E5B8B8] bg-[#FDECEC] px-4 py-1.5 text-[11px] text-[#8A1C1C] dark:border-[#6B3232] dark:bg-[#3B2121] dark:text-[#F5B5B5]">
-          الگوی Regex نامعتبر است:{' '}
+          {t.invalidRegexPrefix}{' '}
           <bdi dir="ltr" className="font-mono">
             {regexError}
           </bdi>
@@ -360,7 +364,7 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
         ref={scrollContainerRef}
         className={`overflow-auto ${shouldVirtualize ? 'max-h-[560px]' : ''}`}
       >
-        <table className="w-full border-collapse text-right text-sm">
+        <table className="w-full border-collapse text-start text-sm">
           <thead className="sticky top-0 z-10 bg-[#F4F6F9]/95 backdrop-blur-md dark:bg-[#2A2D35]/95">
             <tr className="border-b border-black/[0.06] text-xs font-medium text-[#565A62] dark:border-white/[0.07] dark:text-[#B4BAC4]">
               <th className="w-9 px-3 py-2.5 text-center">
@@ -368,17 +372,17 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
                   type="checkbox"
                   checked={allFilteredChecked}
                   onChange={onToggleCheckAll}
-                  aria-label="انتخاب همه فایل‌های نمایش‌داده‌شده"
+                  aria-label={t.selectAllAria}
                   className="h-3.5 w-3.5 cursor-pointer accent-[#0067C0] dark:accent-[#4CC2FF]"
                 />
               </th>
-              <th className="px-3 py-2.5 text-right">
+              <th className="px-3 py-2.5 text-start">
                 <button
                   type="button"
                   onClick={() => onToggleHeaderSort('name')}
                   className="inline-flex cursor-pointer items-center gap-1 transition-colors hover:text-[#1A1A1A] dark:hover:text-[#FFFFFF]"
                 >
-                  <span>نام فایل</span>
+                  <span>{t.colFileName}</span>
                   {renderSortIcon('name')}
                 </button>
               </th>
@@ -388,7 +392,7 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
                   onClick={() => onToggleHeaderSort('lines')}
                   className="inline-flex cursor-pointer items-center justify-center gap-1 transition-colors hover:text-[#1A1A1A] dark:hover:text-[#FFFFFF]"
                 >
-                  <span>خطوط</span>
+                  <span>{t.colLines}</span>
                   {renderSortIcon('lines')}
                 </button>
               </th>
@@ -398,18 +402,18 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
                   onClick={() => onToggleHeaderSort('words')}
                   className="inline-flex cursor-pointer items-center justify-center gap-1 transition-colors hover:text-[#1A1A1A] dark:hover:text-[#FFFFFF]"
                 >
-                  <span>کلمات</span>
+                  <span>{t.colWords}</span>
                   {renderSortIcon('words')}
                 </button>
               </th>
-              <th className="px-3 py-2.5 text-right">پرتکرارترین کلمه</th>
+              <th className="px-3 py-2.5 text-start">{t.colTopWord}</th>
               <th className="px-3 py-2.5 text-center tabular-nums">
                 <button
                   type="button"
                   onClick={() => onToggleHeaderSort('time')}
                   className="inline-flex cursor-pointer items-center justify-center gap-1 transition-colors hover:text-[#1A1A1A] dark:hover:text-[#FFFFFF]"
                 >
-                  <span>زمان</span>
+                  <span>{t.colTime}</span>
                   {renderSortIcon('time')}
                 </button>
               </th>
@@ -422,7 +426,7 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
                   colSpan={6}
                   className="px-4 py-8 text-center text-sm text-[#565A62] dark:text-[#B4BAC4]"
                 >
-                  موردی مطابق فیلتر یا جستجوی شما یافت نشد.
+                  {t.noResultsMatch}
                 </td>
               </tr>
             ) : shouldVirtualize ? (
@@ -450,22 +454,15 @@ export const ResultsDataGrid: React.FC<ResultsDataGridProps> = ({
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-lg border-t border-black/[0.06] px-4 py-2.5 text-xs text-[#565A62] dark:border-white/[0.07] dark:text-[#B4BAC4]">
         <span className="tabular-nums">
-          نمایش <span className="font-mono">{filteredFiles.length}</span> فایل
-          {filteredFiles.length !== totalFilesCount && (
-            <>
-              {' '}
-              از <span className="font-mono">{totalFilesCount}</span>
-            </>
-          )}
+          {t.showingFiles(filteredFiles.length, totalFilesCount)}
           {checkedPaths.size > 0 && (
-            <span className="mr-2 font-medium text-[#0067C0] dark:text-[#4CC2FF]">
-              (<span className="font-mono">{checkedPaths.size}</span> فایل برای
-              خروجی انتخاب شده)
+            <span className="ms-2 font-medium text-[#0067C0] dark:text-[#4CC2FF]">
+              {t.selectedForExport(checkedPaths.size)}
             </span>
           )}
           {shouldVirtualize && (
-            <span className="mr-2 text-[11px] text-[#0067C0] dark:text-[#4CC2FF]">
-              (اسکرول مجازی فعال)
+            <span className="ms-2 text-[11px] text-[#0067C0] dark:text-[#4CC2FF]">
+              {t.virtualScrollActive}
             </span>
           )}
         </span>

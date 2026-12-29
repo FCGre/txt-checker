@@ -98,7 +98,7 @@ export function WinUISelect<T extends string>({
                     onChange(option.value);
                     setOpen(false);
                   }}
-                  className={`relative flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2 text-right text-xs transition-colors duration-150 ${
+                  className={`relative flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-3 py-2 text-start text-xs transition-colors duration-150 ${
                     isSelected
                       ? 'bg-[#0067C0]/10 font-semibold text-[#005FB8] dark:bg-[#4CC2FF]/15 dark:text-[#4CC2FF]'
                       : 'text-[#1F2329] hover:bg-black/[0.045] dark:text-[#E8ECF2] dark:hover:bg-white/[0.075]'
@@ -107,7 +107,7 @@ export function WinUISelect<T extends string>({
                   {isSelected && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-1/2 right-0 h-3.5 w-[3px] -translate-y-1/2 rounded-full bg-[#0067C0] dark:bg-[#4CC2FF]"
+                      className="absolute start-0 top-1/2 h-3.5 w-[3px] -translate-y-1/2 rounded-full bg-[#0067C0] dark:bg-[#4CC2FF]"
                     />
                   )}
                   <span className="truncate whitespace-nowrap">

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { getMessages, loadSavedLang } from '../i18n';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -13,9 +14,10 @@ export class ErrorBoundary extends React.Component<
   state: ErrorBoundaryState = { hasError: false, message: '' };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    const t = getMessages(loadSavedLang());
     return {
       hasError: true,
-      message: error?.message || 'خطای پیش‌بینی‌نشده در رابط کاربری رخ داد.',
+      message: error?.message || t.errorBoundaryFallback,
     };
   }
 
@@ -25,9 +27,11 @@ export class ErrorBoundary extends React.Component<
 
   render() {
     if (this.state.hasError) {
+      const lang = loadSavedLang();
+      const t = getMessages(lang);
       return (
         <div
-          dir="rtl"
+          dir={lang === 'en' ? 'ltr' : 'rtl'}
           className="flex min-h-[60vh] items-center justify-center p-6"
         >
           <div className="winui-card max-w-md space-y-4 rounded-xl p-6 text-center">
@@ -36,7 +40,7 @@ export class ErrorBoundary extends React.Component<
               aria-hidden="true"
             />
             <h1 className="font-display text-2xl font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
-              مشکلی در نمایش این بخش پیش آمد
+              {t.errorBoundaryTitle}
             </h1>
             <p className="text-sm leading-6 text-[#565A62] dark:text-[#B8BDC7]">
               {this.state.message}
@@ -48,14 +52,14 @@ export class ErrorBoundary extends React.Component<
                 className="winui-btn-accent inline-flex cursor-pointer items-center gap-1.5 rounded-md px-4 py-2 text-xs font-medium"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>تلاش مجدد</span>
+                <span>{t.tryAgain}</span>
               </button>
               <button
                 type="button"
                 onClick={() => window.location.reload()}
                 className="winui-btn-subtle cursor-pointer rounded-md px-4 py-2 text-xs font-medium"
               >
-                بارگذاری مجدد
+                {t.reloadPage}
               </button>
             </div>
           </div>

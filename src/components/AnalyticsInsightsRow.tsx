@@ -1,9 +1,11 @@
 import { useMemo } from 'react';
 import { Download, Hash, Layers } from 'lucide-react';
+import { Messages } from '../i18n';
 import { AnalysisReport, SupportedFileType } from '../types/analyzer';
 import { computeGlobalTopWords } from '../utils/analyzerCore';
 
 interface AnalyticsInsightsRowProps {
+  t: Messages;
   report: AnalysisReport;
   activeFormat: SupportedFileType | null;
   activeWordFilter: string | null;
@@ -78,6 +80,7 @@ const ALL_FORMATS: SupportedFileType[] = [
 ];
 
 export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
+  t,
   report,
   activeFormat,
   activeWordFilter,
@@ -140,21 +143,22 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
               aria-hidden="true"
             />
             <h2 className="font-display text-lg font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
-              سهم فرمت‌ها
+              {t.formatShareTitle}
             </h2>
             <span className="text-[11px] text-[#666C78] dark:text-[#98A0AE]">
-              (برای فیلتر جدول کلیک کنید)
+              {t.formatShareHint}
             </span>
           </div>
 
           <div className="text-xs text-[#565A62] dark:text-[#A8B0BE]">
-            <span className="font-mono tabular-nums">{report.total_files}</span>{' '}
-            فایل
+            <span className="font-mono tabular-nums">
+              {t.filesCount(report.total_files)}
+            </span>
             <span aria-hidden="true"> · </span>
             <span className="font-mono tabular-nums">
               {report.total_words}
             </span>{' '}
-            کلمه
+            {t.wordUnit}
           </div>
         </div>
 
@@ -166,7 +170,7 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
                 key={item.type}
                 type="button"
                 onClick={() => onToggleFormat(item.type)}
-                aria-label={`فیلتر ${item.meta.label}`}
+                aria-label={t.filterFormatAria(item.meta.label)}
                 className={`${item.meta.barClass} h-full cursor-pointer transition-all duration-300 ${
                   activeFormat && activeFormat !== item.type
                     ? 'opacity-35'
@@ -189,7 +193,7 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => onToggleFormat(item.type)}
-                className={`flex cursor-pointer items-center justify-between gap-3 rounded-md border px-3 py-2 text-right transition-colors focus-visible:outline-2 focus-visible:outline-[#0067C0] dark:focus-visible:outline-[#4CC2FF] ${
+                className={`flex cursor-pointer items-center justify-between gap-3 rounded-md border px-3 py-2 text-start transition-colors focus-visible:outline-2 focus-visible:outline-[#0067C0] dark:focus-visible:outline-[#4CC2FF] ${
                   isActive
                     ? item.meta.activeClass
                     : 'border-black/[0.06] bg-black/[0.02] hover:bg-black/[0.04] dark:border-white/[0.06] dark:bg-white/[0.03] dark:hover:bg-white/[0.055]'
@@ -215,7 +219,7 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
                 <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
                   <span className="text-[11px] text-[#565A62] dark:text-[#A8B0BE]">
                     <span className="font-mono tabular-nums">{item.words}</span>{' '}
-                    کلمه
+                    {t.wordUnit}
                   </span>
                   <span
                     aria-hidden="true"
@@ -225,7 +229,7 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
                   </span>
                   <bdi
                     dir="ltr"
-                    className="inline-block min-w-[2.4rem] text-left font-mono text-xs font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F2F2F2]"
+                    className="inline-block min-w-[2.4rem] text-end font-mono text-xs font-semibold text-[#1A1A1A] tabular-nums dark:text-[#F2F2F2]"
                   >
                     {item.wordPct}%
                   </bdi>
@@ -245,7 +249,7 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
               aria-hidden="true"
             />
             <h2 className="font-display text-lg font-normal text-[#1A1A1A] dark:text-[#F5F5F5]">
-              پرتکرارترین کلمات کل
+              {t.globalTopWordsTitle}
             </h2>
           </div>
 
@@ -254,17 +258,17 @@ export const AnalyticsInsightsRow: React.FC<AnalyticsInsightsRowProps> = ({
               type="button"
               onClick={onDownloadGlobalWordsCsv}
               className="winui-btn-subtle inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-[11px] font-medium"
-              title="دانلود فراوانی کلمات کل مجموعه (CSV)"
+              title={t.wordsCsvTitle}
             >
               <Download className="h-3 w-3" aria-hidden="true" />
-              <span>CSV کلمات</span>
+              <span>{t.wordsCsvBtn}</span>
             </button>
           )}
         </div>
 
         {globalTopWords.length === 0 ? (
           <p className="text-xs text-[#666C78] dark:text-[#9CA4B2]">
-            کلمه‌ای پس از اعمال فیلترهای فعلی یافت نشد.
+            {t.noWordsAfterFilter}
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
